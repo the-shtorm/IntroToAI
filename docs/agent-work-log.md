@@ -181,3 +181,10 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Starting point** — `interface_v2` at `48e40cd`. The control panel was drawn over the bottom of the map and could cover a vertex.
 - **Changes** — The playback toolbar and map occupy separate rows in fullscreen. The renderer measures the dedicated map viewport so wrapping the toolbar also resizes the canvas. Updated the README with the toolbar location.
 - **Checks** — Chromium verified all vertices in the default case fit below the toolbar on the desktop fullscreen view and in the 390 px fallback. Start, automatic pause, next event, resume, playback completion, and exit all worked. All 40 project tests and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.
+
+## 2026-12-02 — Fullscreen shortcut and previous event
+
+- **Goal** — Toggle fullscreen with the physical F key and add backward event navigation on the dashboard and the fullscreen map.
+- **Starting point** — `interface_v2` at `6f20da9`. The timeline supported direct selection and the live runner could step forward.
+- **Changes** — Bound the physical F key to the fullscreen toggle and documented it on the button and in the README. Added **Previous event** to both toolbars. While reviewing history, the event buttons navigate in both directions and **Return to live** restores the latest playback position. The review map uses the recorded trace order to distinguish events at the same minute.
+- **Checks** — Chromium verified F in native fullscreen and the viewport fallback, including Russian layout, modifier keys, auto-repeat and focused form controls. Verified stepping back from the reroute to the closure, traversing two pickups at minute 0 with distinct station stocks, the first and last history boundaries, unchanged server time during review, and review after a verified completion. The fullscreen layout checks, 40 project tests and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.

@@ -19,6 +19,7 @@
     return node;
   }
 
+  const previous = make("button", "live-previous", "Previous event");
   const next = make("button", "live-next", "Next event");
   const pauseOnReroute = make("input", "live-pause-on-reroute");
   const pauseLabel = make("label", "live-auto-pause");
@@ -29,13 +30,14 @@
 
   const mapStage = make("section", "live-map");
   const mapMode = element("btn-focus");
+  const eventHistory = [];
   let latestFrame, currentEvent, reviewedEvent, selectedEvent, stock;
   let mapEffect;
   let traceLength = 0, playbackMinute = 0;
   let playing = false, busy = false, failed = false;
   let animationId = 0, lastTick = null;
 
-  next.className = returnToLive.className = "secondary";
+  previous.className = next.className = returnToLive.className = "secondary";
   pauseOnReroute.type = "checkbox";
   pauseOnReroute.checked = true;
   pauseLabel.append(pauseOnReroute, " Pause on reroute");
@@ -85,7 +87,7 @@
     mapMode.title = "Toggle map-only view (H)";
     mapMode.setAttribute("aria-controls", "sidebar");
     mapMode.setAttribute("aria-pressed", "false");
-    playback.append(play, next, pauseLabel, speed, mapMode);
+    playback.append(play, previous, next, pauseLabel, speed, mapMode);
     topbar.replaceChildren(brand, playback, hiddenControls);
     workspace.before(topbar);
 
@@ -141,11 +143,11 @@
       mapMode.textContent = mapOnly ? "Show events" : "Map only";
     };
     mapMode.onclick = toggleFocus;
-    bindMapViewControls(playback, sidebar);
+    bindMapViewControls(playback, sidebar, timelineBar);
     new ResizeObserver(() => { resizeCanvas(); draw(); }).observe(mapViewport);
   }
 
-  function bindMapViewControls(playback, sidebar) {
+  function bindMapViewControls(playback, sidebar, timelineBar) {
     const fit = element("vc-fit");
     const fullscreen = make("button", "vc-fullscreen");
     const expandedMap = make("dialog", "live-expanded-map");
@@ -156,6 +158,7 @@
     mapStage.prepend(fullscreenPlayback);
     mapStage.after(expandedMap);
     fit.after(fullscreen);
+    fullscreen.setAttribute("aria-keyshortcuts", "F");
 
     function fitMap() {
       resizeCanvas();
@@ -166,16 +169,17 @@
       const expanded = document.fullscreenElement === mapStage || expandedMap.open;
       const label = expanded ? "Exit full screen" : "Full screen";
       fullscreen.textContent = expanded ? "⤡" : "⤢";
-      fullscreen.title = label;
+      fullscreen.title = `${label} (F)`;
       fullscreen.setAttribute("aria-label", label);
       if (expanded && fullscreenPlayback.hidden) {
-        fullscreenPlayback.append(status, play, next);
+        fullscreenPlayback.append(status, play, previous, next, returnToLive);
         fullscreenPlayback.hidden = false;
       } else if (!expanded && !fullscreenPlayback.hidden) {
         const restoreFocus = fullscreenPlayback.contains(document.activeElement);
         fullscreenPlayback.hidden = true;
         sidebar.prepend(status);
-        playback.prepend(play, next);
+        playback.prepend(play, previous, next);
+        timelineBar.append(returnToLive);
         if (restoreFocus) fullscreen.focus({ preventScroll: true });
       }
       fitMap();
@@ -185,7 +189,7 @@
     fit.title = "Fit all roads in view";
     fit.setAttribute("aria-label", "Fit all roads in view");
     fit.onclick = fitMap;
-    fullscreen.onclick = async () => {
+    async function toggleFullscreen() {
       if (expandedMap.open) {
         expandedMap.close();
         return;
@@ -206,7 +210,18 @@
       expandedMap.showModal();
       updateFullscreen();
       fullscreen.focus({ preventScroll: true });
-    };
+    }
+
+    fullscreen.onclick = toggleFullscreen;
+    document.addEventListener("keydown", event => {
+      if (event.code !== "KeyF" || event.defaultPrevented || event.repeat || event.isComposing ||
+          event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement &&
+          (target.isContentEditable || target.closest("input, textarea, select"))) return;
+      event.preventDefault();
+      toggleFullscreen();
+    });
     document.addEventListener("fullscreenchange", updateFullscreen);
     expandedMap.addEventListener("close", () => {
       expandedMap.before(mapStage);
@@ -368,9 +383,9 @@
 
   function appendEvents(trace) {
     const added = [];
-    for (const item of trace.slice(traceLength)) {
+    for (const [offset, item] of trace.slice(traceLength).entries()) {
       if (!eventTypes.has(item.type)) continue;
-      const event = { ...item };
+      const event = { ...item, index: eventHistory.length, traceIndex: traceLength + offset };
       if (event.type === "visit") {
         event.stockBefore = stock[event.station_id];
         event.stockAfter = stock[event.station_id] += event.drop - event.pickup;
@@ -384,6 +399,7 @@
       event.button.addEventListener("click", () => inspectEvent(event));
       row.append(event.button);
       events.append(row);
+      eventHistory.push(event);
       added.push(event);
     }
     traceLength = trace.length;
@@ -392,19 +408,24 @@
 
   function renderMap(frame, minute) {
     const state = frame.state;
+    // Trace order distinguishes dispatch events at the same simulated minute.
+    const trace = reviewedEvent ? state.trace.slice(0, reviewedEvent.traceIndex + 1) : state.trace;
     const states = {};
     for (const van of state.vans) {
-      const completed = van.traversals.filter(leg => leg.arrive_minute <= state.minute);
-      const visits = state.trace.filter(item => item.type === "visit" && item.truck_id === van.truck_id)
+      const vanTrace = trace.filter(item => item.truck_id === van.truck_id);
+      const traversals = reviewedEvent ? vanTrace.filter(item => item.type === "departure") : van.traversals;
+      const completed = traversals.filter(leg => leg.arrive_minute <= (reviewedEvent ? minute : state.minute));
+      const visits = vanTrace.filter(item => item.type === "visit")
         .map(item => ({ ...item, load_after: item.load,
           edges_traversed: completed.filter(leg => leg.arrive_minute <= item.at_minute).length }));
       const plan = solutionData.routes.find(route => route.truck_id === van.truck_id);
       states[van.truck_id] = {
         node: reviewedEvent ? caseData.trucks.find(truck => truck.id === van.truck_id).start_node_id : van.node,
-        traversals: reviewedEvent ? van.traversals.filter(leg => leg.depart_minute <= minute) : van.traversals,
+        traversals,
         visits,
-        reroutes: state.reroutes.filter(item => item.truck_id === van.truck_id),
-        unserved_stops: van.error ? plan.stops.slice(visits.length).map(stop => stop.station_id) : [],
+        reroutes: vanTrace.filter(item => item.type === "reroute"),
+        unserved_stops: vanTrace.some(item => item.type === "blocked") ?
+          plan.stops.slice(visits.length).map(stop => stop.station_id) : [],
         minutes: completed.at(-1)?.arrive_minute ?? 0,
         distance_km: completed.reduce((km, leg) => km + EDGES[leg.edge_id].distance_km, 0),
       };
@@ -416,7 +437,7 @@
       unmet_target: state.deficit, target_coverage: target ? 1 - state.deficit / target : 1,
       reroute_count: state.reroutes.length, ...frame.official,
     } };
-    effectiveEvents = frame.events;
+    effectiveEvents = reviewedEvent ? trace.filter(item => item.type === "closure") : frame.events;
     simTime = prevSimTime = minute;
     buildTimelines();
     updateUI();
@@ -435,10 +456,13 @@
 
   function updateControls() {
     const state = latestFrame?.state.status;
+    const canStep = Boolean(state && !playing && !busy);
     const pausedAtReroute = currentEvent?.type === "reroute" &&
       Math.abs(currentEvent.at_minute - playbackMinute) <= 1e-9;
     play.disabled = !state || (busy && !playing);
-    next.disabled = !state || playing || busy || failed || state === "complete" || state === "incomplete";
+    previous.disabled = !canStep || !previousRecordedEvent();
+    next.disabled = !canStep || (reviewedEvent ? reviewedEvent.index === eventHistory.length - 1 :
+      failed || state === "complete" || state === "incomplete");
     returnToLive.hidden = !reviewedEvent;
     status.dataset.mode = reviewedEvent ? "review" : failed ? "incomplete" : playing ? "playing" :
       state === "running" ? "paused" : state ?? "loading";
@@ -450,7 +474,7 @@
       complete: latestFrame?.official ? "Official evaluator verified the run and saved the replay." : "Run complete.",
       incomplete: "Run incomplete. See the dispatch events.",
     };
-    const message = reviewedEvent ? `Reviewing minute ${fmt(reviewedEvent.at_minute, 2)}.` :
+    const message = reviewedEvent ? `Reviewing minute ${fmt(reviewedEvent.at_minute, 2)} · ${eventTitle(reviewedEvent)}` :
       failed ? "Test day stopped. Restart to try again." : messages[state] ?? "Connecting to the simulator…";
     if (status.textContent !== message) status.textContent = message;
     if (latestFrame) updateMetricLabels(latestFrame);
@@ -464,13 +488,14 @@
   }
 
   function inspectEvent(event) {
-    if (busy) return;
+    if (!event || busy) return;
     stopPlayback();
     mapEffect = null;
     reviewedEvent = event;
     renderMap(latestFrame, event.at_minute);
     clock.textContent = fmt(event.at_minute, 2);
     renderSelection();
+    revealEvent(event);
     updateControls();
   }
 
@@ -479,16 +504,34 @@
     reviewedEvent = null;
     renderMap(latestFrame, playbackMinute);
     renderSelection();
+    if (currentEvent) revealEvent(currentEvent);
     updateControls();
   }
 
   function resetTimeline() {
     traceLength = 0;
+    eventHistory.length = 0;
     currentEvent = reviewedEvent = null;
     mapEffect = null;
     stock = Object.fromEntries(caseData.stations.map(station => [station.id, station.available]));
     events.replaceChildren();
     activeActions = [];
+  }
+
+  function revealEvent(event) {
+    const row = event.button.parentElement;
+    if (!events.clientHeight) return;
+    if (row.offsetTop < events.scrollTop) events.scrollTop = row.offsetTop;
+    if (row.offsetTop + row.offsetHeight > events.scrollTop + events.clientHeight) {
+      events.scrollTop = row.offsetTop + row.offsetHeight - events.clientHeight;
+    }
+  }
+
+  function previousRecordedEvent() {
+    const last = eventHistory.at(-1);
+    if (!last) return;
+    if (!reviewedEvent && last.at_minute < playbackMinute - 1e-9) return last;
+    return eventHistory[(reviewedEvent ?? currentEvent).index - 1];
   }
 
   function applyFrame(frame) {
@@ -506,11 +549,7 @@
     renderMap(frame, playbackMinute);
     if (added.length) {
       renderSelection();
-      const row = currentEvent.button.parentElement;
-      if (row.offsetTop < events.scrollTop) events.scrollTop = row.offsetTop;
-      if (row.offsetTop + row.offsetHeight > events.scrollTop + events.clientHeight && events.clientHeight) {
-        events.scrollTop = row.offsetTop + row.offsetHeight - events.clientHeight;
-      }
+      revealEvent(currentEvent);
     }
     updateControls();
     return added.length > 0;
@@ -578,7 +617,10 @@
   }
 
   function stepToEvent() {
-    leaveReview();
+    if (reviewedEvent) {
+      inspectEvent(eventHistory[reviewedEvent.index + 1]);
+      return;
+    }
     runCommand(async () => {
       if (latestFrame.state.status === "ready" && await startDay()) return;
       while (latestFrame.next_minute !== null) {
@@ -606,6 +648,7 @@
       element("lbl-period").textContent = caseData.period;
       element("lbl-deadline").textContent = caseData.deadline_minutes;
       play.onclick = togglePlayback;
+      previous.onclick = () => inspectEvent(previousRecordedEvent());
       next.onclick = stepToEvent;
       returnToLive.onclick = leaveReview;
       applyTheme();

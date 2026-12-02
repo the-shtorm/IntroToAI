@@ -75,12 +75,14 @@ python3 -m scooter_solver.live_demo
 Open the address printed in the terminal, usually [the local visualizer on port 8765](http://127.0.0.1:8765). Leave the terminal running during the demo and use **Ctrl+C** there to stop the server. If the port is occupied, add `--port 8768`. The default case is `edge_closure_detour`. The local server works offline.
 
 1. Press **Play test day**. The first van picks up six scooters at A. At minute 1, watch the road between X and D turn into a red dashed line while the van continues toward X.
-2. The run pauses at the reroute on minute 2. Point out the original path `X → D` and the highlighted detour `X → C → D`. Select a previous event to review its map position and transfer details, then press **Return to live**.
+2. The run pauses at the reroute on minute 2. Point out the original path `X → D` and the highlighted detour `X → C → D`. Press **Previous event** to review the closure and **Return to live** to restore the paused run.
 3. Use **Next event** to advance to the next dispatch event, or **Resume** to finish the run. The official evaluator verifies the actual roads traveled and the results show **4.9 km, 8 minutes, and zero scooter deficit**.
 
 Use **Pause** to stop between events. **Pause on reroute** is enabled at startup. **Map only** expands the map while keeping playback controls and results visible. Expand **Allocation, legend and route sheets** under the timeline for the per-van details.
 
-On the map, **Fit** recenters the whole road network after panning or zooming. In **Full screen** mode, use the toolbar above the map to start, pause, resume or step to the next event. When the run pauses at a reroute, the toolbar highlights **Resume**. Press **Esc** or use the same fullscreen button to return to the dashboard.
+On the map, **Fit** recenters the whole road network after panning or zooming. Press **F** on the keyboard or use the **Full screen** button to switch between the fullscreen map and the dashboard. **Esc** also returns to the dashboard. In fullscreen, the playback controls are in the toolbar above the map.
+
+While paused or after completion, use **Previous event** to enter the recorded history. **Previous event** and **Next event** move through confirmed events in order. **Return to live** restores the current simulation position. Press **Resume** to continue a paused run.
 
 The initial plan starts with the roads open. The simulator announces closures to the team router at their scheduled times. A van already traveling on a road finishes that leg. The router replans from its next junction.
 
