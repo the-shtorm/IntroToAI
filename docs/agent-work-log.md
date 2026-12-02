@@ -149,3 +149,9 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Verification** — Chromium at 1440 × 900 checked manual pause and resume, automatic pause at minute 2, review of the minute-1 closure and pickup, Next event, map-only mode, final export and reload. A 390 px viewport checked horizontal fit and a replay with reduced motion and auto-pause disabled. The official result was 4.9 km, 8 minutes and zero deficit. The daytime case also verified with 14.92 km, 18.95 minutes and zero deficit. All 38 project tests and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.
 - **Documentation** — Updated the README and defense walkthrough with the actual sibling-data launch command, the reroute pause, timeline inspection and official results. The supplied HTML and both benchmark inputs are still loaded from their existing local paths.
 - **Status** — Implementation, documentation and verification complete.
+
+## 2026-12-02 — Self-contained checkout and custom test cases
+
+- **Goal** — Bundle the benchmark and visualizer in `interface_v2` so a new checkout runs without a sibling data directory. Document the launch options and provide a standalone example of a custom case.
+- **Status** — Started from `f3a6c9c`. Keep source benchmark files byte-for-byte, including the case hashes recorded in the manifest.
+- **Bundled inputs** — Added the 1,000-case manifest, evaluator, generator, tests, nine reference answers, baseline CSV and saved solutions under `data/benchmarks_v2/`. Added the supplied visualizer and its guide under `data/`. Marked the shipped files in `.gitattributes` to preserve their bytes across Git line-ending settings.
