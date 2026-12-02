@@ -174,3 +174,10 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Starting point** — `interface_v2` at `c26263e`. Only the map and its view controls were in the fullscreen layer.
 - **Changes** — The active playback buttons and status move into a panel on the expanded map. Pausing highlights the panel, including the automatic reroute pause. Exiting fullscreen returns the same controls to the dashboard. The compact layout keeps the panel above the map legend.
 - **Checks** — Chromium verified start, automatic pause at minute 2, next event, resume through official verification, and exit from native fullscreen. A 390 px window verified the expanded-page fallback, manual pause, clear space above the legend, and Escape. All 40 project tests and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.
+
+## 2026-12-02 — Reserve space for fullscreen controls
+
+- **Goal** — Put the fullscreen playback controls in a top row above the graph so they cannot cover a road or station. Preserve the controls and resize the canvas to the remaining space.
+- **Starting point** — `interface_v2` at `48e40cd`. The control panel was drawn over the bottom of the map and could cover a vertex.
+- **Changes** — The playback toolbar and map occupy separate rows in fullscreen. The renderer measures the dedicated map viewport so wrapping the toolbar also resizes the canvas. Updated the README with the toolbar location.
+- **Checks** — Chromium verified all vertices in the default case fit below the toolbar on the desktop fullscreen view and in the 390 px fallback. Start, automatic pause, next event, resume, playback completion, and exit all worked. All 40 project tests and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.

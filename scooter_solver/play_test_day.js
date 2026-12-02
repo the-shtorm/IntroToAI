@@ -101,7 +101,9 @@
       item.dataset.kind = kind;
       mapKey.append(item);
     }
-    mapStage.append(mapHeader, canvas, element("viewctl"), mapKey);
+    const mapViewport = make("div", "live-map-viewport");
+    mapViewport.append(mapHeader, canvas, element("viewctl"), mapKey);
+    mapStage.append(mapViewport);
     workspace.prepend(mapStage);
 
     const metrics = element("m-complete").closest(".card");
@@ -140,7 +142,7 @@
     };
     mapMode.onclick = toggleFocus;
     bindMapViewControls(playback, sidebar);
-    new ResizeObserver(() => { resizeCanvas(); draw(); }).observe(mapStage);
+    new ResizeObserver(() => { resizeCanvas(); draw(); }).observe(mapViewport);
   }
 
   function bindMapViewControls(playback, sidebar) {
@@ -151,7 +153,7 @@
     expandedMap.setAttribute("aria-label", "Dispatch map in full screen");
     fullscreenPlayback.setAttribute("aria-label", "Playback controls");
     fullscreenPlayback.hidden = true;
-    mapStage.append(fullscreenPlayback);
+    mapStage.prepend(fullscreenPlayback);
     mapStage.after(expandedMap);
     fit.after(fullscreen);
 

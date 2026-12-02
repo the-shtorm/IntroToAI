@@ -80,7 +80,7 @@ Open the address printed in the terminal, usually [the local visualizer on port 
 
 Use **Pause** to stop between events. **Pause on reroute** is enabled at startup. **Map only** expands the map while keeping playback controls and results visible. Expand **Allocation, legend and route sheets** under the timeline for the per-van details.
 
-On the map, **Fit** recenters the whole road network after panning or zooming. The **Full screen** button expands the map. Use the playback panel at the bottom to start, pause, resume or step to the next event. When the run pauses at a reroute, the panel highlights **Resume**. Press **Esc** or use the same fullscreen button to return to the dashboard.
+On the map, **Fit** recenters the whole road network after panning or zooming. In **Full screen** mode, use the toolbar above the map to start, pause, resume or step to the next event. When the run pauses at a reroute, the toolbar highlights **Resume**. Press **Esc** or use the same fullscreen button to return to the dashboard.
 
 The initial plan starts with the roads open. The simulator announces closures to the team router at their scheduled times. A van already traveling on a road finishes that leg. The router replans from its next junction.
 
