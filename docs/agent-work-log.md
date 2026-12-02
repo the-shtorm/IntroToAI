@@ -139,3 +139,9 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Reproduction** — Port 8765 accepted TCP connections with no HTTP response and showed two Python listeners. A single idle socket also blocked an independent HTTP request on a fresh instance of the original server.
 - **Changes** — `scooter_solver/live_demo.py` now handles browser connections on separate threads, expires idle request sockets, serializes simulation updates and exports, and uses an exclusive socket bind on Windows. The CLI reports when a port is unavailable. Updated the launch instructions in `README.md` and added two regressions in `tests/test_live.py`.
 - **Checks** — All 38 project tests and 12 official evaluator tests passed. A second CLI process received a port-unavailable error. Chromium loaded the supplied visualizer while another socket stayed idle and completed the one-button run at 4.9 km and 8 minutes with zero deficit. A fresh copy of the demo was started on port 8768.
+
+## 2026-12-02 — Presentation and event-by-event playback
+
+- **Goal** — On `interface_v2` from `4c1145c`, make the live closure legible on a projector and add controls for inspecting the simulation during the defense.
+- **Status** — Started. The supplied visualizer remains an external input. The live adapter is the integration point for playback controls and the presentation layer.
+- **Playback** — Added pause/resume, stepping to the next dispatch event, pause on reroute, and review of confirmed events without advancing the Python session. Stop details use ordered visit records to show the load and station stock before and after each transfer. Reviewed map positions use the selected simulation minute.

@@ -7,26 +7,49 @@
   const clock = element("lbl-time");
   const pace = element("sel-speed");
   const inputCard = element("err-box").parentElement;
-  const status = document.createElement("p");
-  const activeRoutes = document.createElement("p");
-  const events = document.createElement("ul");
-  let latestFrame, renderedTraceLength = 0;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const eventTypes = new Set(["closure", "reroute", "visit", "blocked"]);
 
+  function make(tag, id, text) {
+    const node = document.createElement(tag);
+    if (id) node.id = id;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  const next = make("button", "live-next", "Next event");
+  const pauseOnReroute = make("input", "live-pause-on-reroute");
+  const pauseLabel = make("label", "live-auto-pause");
+  const status = make("p", "live-status");
+  const events = make("ol", "live-events");
+  const detail = make("div", "live-event-detail");
+  const returnToLive = make("button", "live-return", "Return to live");
+
+  let latestFrame, currentEvent, reviewedEvent, selectedEvent, stock;
+  let traceLength = 0, playbackMinute = 0;
+  let playing = false, busy = false, failed = false;
+  let animationId = 0, lastTick = null;
+
+  next.className = returnToLive.className = "secondary";
+  pauseOnReroute.type = "checkbox";
+  pauseOnReroute.checked = true;
+  pauseLabel.append(pauseOnReroute, " Pause on reroute");
+  play.after(next, pauseLabel);
   inputCard.querySelector("h3").textContent = "Live test day";
   inputCard.querySelectorAll(".file-row").forEach(row => { row.style.display = "none"; });
-  status.id = "live-status";
   status.setAttribute("role", "status");
-  activeRoutes.id = "live-paths";
-  activeRoutes.style.overflowWrap = "anywhere";
-  events.id = "live-events";
-  events.style.paddingInlineStart = "1.25em";
-  inputCard.append(status, activeRoutes, events);
-  element("btn-reset").style.display = "none";
-  element("btn-reset").disabled = true;
+  events.setAttribute("aria-label", "Simulation events");
+  detail.setAttribute("aria-live", "polite");
+  inputCard.append(status, events, detail, returnToLive);
+  element("btn-reset").hidden = element("btn-reset").disabled = true;
   // The standalone tool treats map clicks as edits to a recorded scenario.
   canvas.addEventListener("click", event => event.stopImmediatePropagation(), true);
-  play.textContent = "Play test day";
-  play.disabled = true;
+  // Let focused controls handle Space, including the checkbox and event buttons.
+  document.addEventListener("keydown", event => {
+    if (event.code === "Space" && event.target instanceof HTMLElement &&
+        event.target.closest("button, input, select, summary")) event.stopPropagation();
+  }, true);
+  updateControls();
 
   async function request(url, method = "GET") {
     const response = await fetch(url, { method, headers: { "Content-Type": "application/json" } });
@@ -35,26 +58,83 @@
     return body;
   }
 
-  function eventText(event) {
-    const minute = fmt(event.at_minute, 1);
+  function roadLabel(id) {
+    const edge = EDGES[id];
+    return edge ? `${edge.from} → ${edge.to}` : id;
+  }
+
+  function pathLabel(ids) {
+    if (!ids?.length) return "No open path";
+    const edges = ids.map(id => EDGES[id]);
+    return [edges[0].from, ...edges.map(edge => edge.to)].join(" → ");
+  }
+
+  function eventTitle(event) {
     switch (event.type) {
-      case "closure":
-        return `Minute ${minute} · Road closed: ${event.edge_ids.join(", ")}`;
-      case "reroute": {
-        const path = event.new_edge_ids?.join(" → ") || "no open route";
-        return `Minute ${minute} · ${event.truck_id} at ${event.node_id}: ${event.old_edge_ids.join(" → ")} replaced with ${path}`;
-      }
-      case "blocked":
-        return `Minute ${minute} · ${event.truck_id} blocked. ${event.reason}`;
-      default:
-        return "";
+      case "closure": return event.edge_ids.length === 1 ? "Road closed" : "Road directions closed";
+      case "reroute": return `${event.truck_id} rerouted at ${event.node_id}`;
+      case "visit": return `${event.truck_id} served ${event.station_id}`;
+      case "blocked": return `${event.truck_id} blocked`;
     }
   }
 
-  function applyFrame(frame) {
-    latestFrame = frame;
+  function eventFacts(event) {
+    switch (event.type) {
+      case "closure":
+        return [["Closed directions", event.edge_ids.map(roadLabel).join(" · ")]];
+      case "reroute":
+        return [["Original path", pathLabel(event.old_edge_ids)], ["New path", pathLabel(event.new_edge_ids)]];
+      case "visit": {
+        const action = [event.pickup && `Picked up ${event.pickup}`, event.drop && `Dropped off ${event.drop}`]
+          .filter(Boolean).join(" · ");
+        const capacity = caseData.trucks.find(van => van.id === event.truck_id).capacity;
+        return [["Transfer", action], ["Van load", `${event.load - event.pickup + event.drop} → ${event.load} / ${capacity}`],
+          ["Station stock", `${event.stockBefore} → ${event.stockAfter}`]];
+      }
+      case "blocked":
+        return [["Dispatch stopped", event.reason]];
+    }
+  }
+
+  function renderSelection() {
+    selectedEvent?.button.removeAttribute("aria-current");
+    selectedEvent = reviewedEvent ?? currentEvent;
+    selectedEvent?.button.setAttribute("aria-current", "true");
+    if (!selectedEvent) {
+      detail.replaceChildren(make("p", null, "Start the test day to see dispatch events."));
+      return;
+    }
+    const heading = make("h3", null, `${fmt(selectedEvent.at_minute, 2)} min · ${eventTitle(selectedEvent)}`);
+    const facts = make("dl");
+    for (const [label, value] of eventFacts(selectedEvent)) {
+      facts.append(make("dt", null, label), make("dd", null, value));
+    }
+    detail.replaceChildren(heading, facts);
+  }
+
+  function appendEvents(trace) {
+    const added = [];
+    for (const item of trace.slice(traceLength)) {
+      if (!eventTypes.has(item.type)) continue;
+      const event = { ...item };
+      if (event.type === "visit") {
+        event.stockBefore = stock[event.station_id];
+        event.stockAfter = stock[event.station_id] += event.drop - event.pickup;
+      }
+      const row = make("li");
+      event.button = make("button", null, `${fmt(event.at_minute, 2)} min · ${eventTitle(event)}`);
+      event.button.className = "secondary";
+      event.button.addEventListener("click", () => inspectEvent(event));
+      row.append(event.button);
+      events.append(row);
+      added.push(event);
+    }
+    traceLength = trace.length;
+    return added;
+  }
+
+  function renderMap(frame, minute) {
     const state = frame.state;
-    // Keep the stock history and in-flight geometry in the supplied renderer's format.
     const states = {};
     for (const van of state.vans) {
       const completed = van.traversals.filter(leg => leg.arrive_minute <= state.minute);
@@ -63,7 +143,9 @@
           edges_traversed: completed.filter(leg => leg.arrive_minute <= item.at_minute).length }));
       const plan = solutionData.routes.find(route => route.truck_id === van.truck_id);
       states[van.truck_id] = {
-        node: van.node, traversals: van.traversals, visits,
+        node: reviewedEvent ? caseData.trucks.find(truck => truck.id === van.truck_id).start_node_id : van.node,
+        traversals: reviewedEvent ? van.traversals.filter(leg => leg.depart_minute <= minute) : van.traversals,
+        visits,
         reroutes: state.reroutes.filter(item => item.truck_id === van.truck_id),
         unserved_stops: van.error ? plan.stops.slice(visits.length).map(stop => stop.station_id) : [],
         minutes: completed.at(-1)?.arrive_minute ?? 0,
@@ -78,33 +160,10 @@
       reroute_count: state.reroutes.length, ...frame.official,
     } };
     effectiveEvents = frame.events;
-    simTime = state.minute;
-    // The animation can reach a stop before its response arrives from Python.
-    // Trigger highlights from newly confirmed visits, once per visit.
-    for (const visit of state.trace.slice(renderedTraceLength).filter(item => item.type === "visit")) {
-      const i = caseData.trucks.findIndex(truck => truck.id === visit.truck_id);
-      activeActions.push({ i, station_id: visit.station_id, pickup: visit.pickup,
-        drop: visit.drop, start: performance.now() });
-    }
-    renderedTraceLength = state.trace.length;
-    prevSimTime = simTime;
+    simTime = prevSimTime = minute;
     buildTimelines();
     updateUI();
     updateMetricLabels(frame);
-    const info = {
-      ready: "Press Play test day to start the vans.", running: "The Python solver is running this case live.",
-      complete: frame.official ? "Official evaluator verified the run and saved the replay." : "Run complete.",
-      incomplete: "Run incomplete. See the dispatch events below.",
-    };
-    status.textContent = info[state.status];
-    activeRoutes.textContent = state.vans.filter(van => van.in_flight).map(van =>
-      `${van.truck_id}: ${[van.in_flight.edge_id, ...van.path].join(" → ")}`).join(" · ");
-    const labels = state.trace.map(eventText).filter(Boolean).slice(-5);
-    events.replaceChildren(...labels.map(text => {
-      const entry = document.createElement("li");
-      entry.textContent = text;
-      return entry;
-    }));
   }
 
   function updateMetricLabels(frame) {
@@ -118,38 +177,140 @@
     }
   }
 
-  function animateUntil(target) {
-    return new Promise(resolve => {
-      let last = performance.now();
-      function move(now) {
-        simTime = Math.min(target, simTime + Math.max(0, Math.min(0.1, (now - last) / 1000)) * Number(pace.value));
-        clock.textContent = fmt(simTime, 1);
-        last = now;
-        if (simTime < target) requestAnimationFrame(move);
-        else resolve();
-      }
-      requestAnimationFrame(move);
-    });
+  function updateControls() {
+    const state = latestFrame?.state.status;
+    play.disabled = !state || (busy && !playing);
+    next.disabled = !state || playing || busy || failed || state === "complete" || state === "incomplete";
+    returnToLive.hidden = !reviewedEvent;
+    play.textContent = playing ? "Pause" : failed ? "Restart test day" : state === "running" ? "Resume" :
+      state === "ready" || !state ? "Play test day" : "Replay test day";
+    const messages = {
+      ready: "Ready to start.",
+      running: playing ? "Simulation running." : currentEvent?.type === "reroute" ? "Paused at reroute." : "Simulation paused.",
+      complete: latestFrame?.official ? "Official evaluator verified the run and saved the replay." : "Run complete.",
+      incomplete: "Run incomplete. See the dispatch events.",
+    };
+    status.textContent = reviewedEvent ? `Reviewing minute ${fmt(reviewedEvent.at_minute, 2)}.` :
+      failed ? "Test day stopped. Restart to try again." : messages[state] ?? "Connecting to the simulator…";
   }
 
-  async function runDay() {
-    play.disabled = true;
+  function stopPlayback() {
+    playing = false;
+    cancelAnimationFrame(animationId);
+    animationId = 0;
+    lastTick = null;
+  }
+
+  function inspectEvent(event) {
+    if (busy) return;
+    stopPlayback();
+    reviewedEvent = event;
+    renderMap(latestFrame, event.at_minute);
+    renderSelection();
+    updateControls();
+  }
+
+  function leaveReview() {
+    if (!reviewedEvent) return;
+    reviewedEvent = null;
+    renderMap(latestFrame, playbackMinute);
+    renderSelection();
+    updateControls();
+  }
+
+  function resetTimeline() {
+    traceLength = 0;
+    currentEvent = reviewedEvent = null;
+    stock = Object.fromEntries(caseData.stations.map(station => [station.id, station.available]));
+    events.replaceChildren();
+    activeActions = [];
+  }
+
+  function applyFrame(frame) {
+    latestFrame = frame;
+    playbackMinute = frame.state.minute;
+    const added = appendEvents(frame.state.trace);
+    const reroute = playing && pauseOnReroute.checked && added.find(event => event.type === "reroute");
+    currentEvent = reroute || added.at(-1) || currentEvent;
+    if (reroute || frame.next_minute === null) stopPlayback();
+    renderMap(frame, playbackMinute);
+    if (added.length) {
+      renderSelection();
+      currentEvent.button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    updateControls();
+    return added.length > 0;
+  }
+
+  function scheduleTick() {
+    if (playing && !busy && !animationId) animationId = requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    animationId = 0;
+    const elapsed = lastTick === null ? 0 : Math.min(0.1, (now - lastTick) / 1000);
+    lastTick = now;
+    const target = latestFrame.next_minute;
+    playbackMinute = Math.min(target, playbackMinute + elapsed * Number(pace.value));
+    if (!reducedMotion.matches) simTime = playbackMinute;
+    clock.textContent = fmt(playbackMinute, 1);
+    if (playbackMinute >= target) {
+      lastTick = null;
+      runCommand(async () => applyFrame(await request("/api/step", "POST")));
+    } else {
+      scheduleTick();
+    }
+  }
+
+  async function runCommand(command) {
+    busy = true;
+    updateControls();
     try {
-      activeActions = [];
-      renderedTraceLength = 0;
-      let frame = await request("/api/start", "POST");
-      applyFrame(frame);
-      while (frame.next_minute !== null) {
-        await animateUntil(frame.next_minute);
-        frame = await request("/api/step", "POST");
-        applyFrame(frame);
-      }
+      await command();
     } catch (error) {
-      status.textContent = "Test day stopped. Press Play test day to try again.";
+      stopPlayback();
+      failed = true;
       showError(error.message);
     } finally {
-      play.disabled = false;
+      busy = false;
+      updateControls();
+      scheduleTick();
     }
+  }
+
+  async function startDay() {
+    const frame = await request("/api/start", "POST");
+    resetTimeline();
+    renderSelection();
+    return applyFrame(frame);
+  }
+
+  function togglePlayback() {
+    if (playing) {
+      stopPlayback();
+      updateControls();
+      return;
+    }
+    if (busy) return;
+    leaveReview();
+    playing = true;
+    if (failed || latestFrame.state.status !== "running") {
+      failed = false;
+      runCommand(startDay);
+    } else {
+      updateControls();
+      scheduleTick();
+    }
+  }
+
+  function stepToEvent() {
+    leaveReview();
+    runCommand(async () => {
+      if (latestFrame.state.status === "ready" && await startDay()) return;
+      while (latestFrame.next_minute !== null) {
+        if (applyFrame(await request("/api/step", "POST"))) break;
+      }
+    });
   }
 
   async function connect() {
@@ -170,16 +331,19 @@
       element("lbl-reroutes").textContent = "Live events";
       element("lbl-period").textContent = caseData.period;
       element("lbl-deadline").textContent = caseData.deadline_minutes;
-      play.onclick = runDay;
+      play.onclick = togglePlayback;
+      next.onclick = stepToEvent;
+      returnToLive.onclick = leaveReview;
       applyTheme();
       element("sel-theme").onchange = event => {
         themeMode = event.target.value;
         applyTheme();
         updateMetricLabels(latestFrame);
       };
+      resetTimeline();
+      renderSelection();
       applyFrame(initial);
       resetView();
-      play.disabled = false;
     } catch (error) {
       status.textContent = "The live test day could not load.";
       showError(error.message);
