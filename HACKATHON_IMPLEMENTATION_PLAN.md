@@ -14,7 +14,7 @@ Deliver three pieces of evidence for the defense:
 
 ## 2. Supplied visualizer review
 
-**Decision.** Use the supplied visualizer outside the repository for the live demo, offline replay, and route-sheet inspection. A local Python process sends its live state to that visualizer. Generate the benchmark comparison table from Python and use it in the slides.
+**Decision.** Use the supplied visualizer bundled in `data/` for the live demo, offline replay, and route-sheet inspection. A local Python process sends its live state to that visualizer. Generate the benchmark comparison table from Python and use it in the slides.
 
 | Capability | Supplied visualizer | Plan |
 |---|---|---|
@@ -60,10 +60,10 @@ Use the same manifest, evaluator version and deadlines for each method. The arch
 
 In the deck report complete cases out of total cases, paired van-kilometer change, and median makespan per difficulty with the paired makespan change. Include the denominator for mileage comparisons and show a representative per-case result. Use measured team results when available. The archive’s reference routes validate replay, and the slides supply no combined score for km and minutes.
 
-Official verification command from the project root after unpacking the benchmark:
+Official verification command from the repository root:
 
 ```text
-python benchmarks_v2/benchmark.py evaluate benchmarks_v2/cases/edge_closure_detour.json solution.json
+python3 data/benchmarks_v2/benchmark.py evaluate data/benchmarks_v2/cases/edge_closure_detour.json solution.json
 ```
 
 ## 4. Live demo using the supplied visualizer

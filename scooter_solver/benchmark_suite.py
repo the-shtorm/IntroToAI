@@ -14,6 +14,7 @@ import sys
 from time import perf_counter
 from types import ModuleType
 
+from . import BUNDLED_BENCHMARK
 from .model import parse_case
 from .planner import DEFAULT_IMPROVE_BUDGET, solve
 from .routing import Router
@@ -338,8 +339,10 @@ def _write_csv(path, rows):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("benchmark", type=Path, help="directory of the unpacked official benchmark v2")
-    parser.add_argument("--output", type=Path, required=True, help="directory for CSV, summary and case files")
+    parser.add_argument("benchmark", type=Path, nargs="?", default=BUNDLED_BENCHMARK,
+                        help="benchmark v2 directory (default: bundled data/benchmarks_v2)")
+    parser.add_argument("--output", type=Path, default=Path("benchmark-output"),
+                        help="directory for CSV, summary and case files (default: %(default)s)")
     parser.add_argument("--jobs", type=int, default=1, help="number of worker processes (default: %(default)s)")
     parser.add_argument("--case", action="append", default=[], help="manifest case ID, repeat to select multiple")
     parser.add_argument("--improve-budget", type=int, default=DEFAULT_IMPROVE_BUDGET,

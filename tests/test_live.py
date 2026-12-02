@@ -1,14 +1,17 @@
-from contextlib import closing
+from contextlib import closing, redirect_stderr, redirect_stdout
 from functools import partial
 from http.client import HTTPConnection
 from http.server import HTTPServer
+from io import StringIO
 import json
+from pathlib import Path
 import socket
+from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 
 from scooter_solver.live import Simulation
-from scooter_solver.live_demo import DemoDay, DemoHandler, DemoServer
+from scooter_solver.live_demo import DemoDay, DemoHandler, DemoServer, main
 
 
 def detour_case():
@@ -203,6 +206,30 @@ class DemoDayTests(unittest.TestCase):
         day.start()
         self.assertEqual(day.sim.events, case["events"])
         self.assertNotIn("A_X", [leg["edge_id"] for leg in day.sim.vans["v0"].driven])
+
+
+class DemoCliTests(unittest.TestCase):
+    def test_record_uses_bundled_case_and_creates_output_directory(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "new-output"
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["--record", "--output", str(output)]), 0)
+            self.assertEqual(json.loads(stdout.getvalue()),
+                             {"complete": True, "distance_km": 4.9, "makespan_minutes": 8, "unmet_target": 0})
+            case = json.loads((output / "case.json").read_text(encoding="utf-8"))
+            self.assertEqual(case["id"], "edge_closure_detour")
+
+    def test_record_rejects_an_output_that_would_overwrite_a_custom_input(self):
+        with TemporaryDirectory() as directory:
+            case = Path(directory) / "solution.json"
+            case.write_text("{}", encoding="utf-8")
+            stderr = StringIO()
+            with redirect_stderr(stderr), self.assertRaises(SystemExit) as result:
+                main([str(case), "--record", "--output", directory])
+            self.assertEqual(result.exception.code, 1)
+            self.assertIn("separate from the input case", stderr.getvalue())
+            self.assertEqual(case.read_text(encoding="utf-8"), "{}")
 
 
 class DemoServerTests(unittest.TestCase):

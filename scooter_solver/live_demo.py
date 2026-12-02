@@ -1,4 +1,4 @@
-"""Play a benchmark day live in the supplied, external visualizer."""
+"""Play a v2 scooter dispatch case in the bundled browser visualizer."""
 
 import argparse
 from collections import deque
@@ -12,6 +12,7 @@ from runpy import run_path
 import socket
 from threading import Lock
 
+from . import BUNDLED_BENCHMARK, BUNDLED_DATA
 from .live import Simulation
 from .routing import EPS
 
@@ -19,7 +20,8 @@ from .routing import EPS
 BRIDGE = Path(__file__).with_name("play_test_day.js")
 STYLE = Path(__file__).with_name("live_presentation.css")
 DEFAULT_CASE = "edge_closure_detour.json"
-DEFAULT_VISUALIZER = "vizualizator (2).html"
+BUNDLED_VISUALIZER = BUNDLED_DATA / "vizualizator.html"
+REPLAY_FILENAMES = ("case.json", "solution.json", "evaluation.json", "live_trace.json", "reroutes.json")
 
 
 class DemoDay:
@@ -77,6 +79,14 @@ def visualizer_page(path):
     return (prefix + '<script src="/play-test-day.js"></script>\n' + end + suffix).encode()
 
 
+def default_visualizer(benchmark):
+    for name in ("vizualizator (2).html", BUNDLED_VISUALIZER.name):
+        candidate = benchmark.parent / name
+        if candidate.is_file():
+            return candidate
+    return BUNDLED_VISUALIZER
+
+
 def export_run(sim, output, evaluate):
     case, solution = sim.replay()
     state = sim.snapshot()
@@ -89,9 +99,8 @@ def export_run(sim, output, evaluate):
         if route["traversals"] != sim.vans[route["truck_id"]].driven:
             raise ValueError("The live and official traversal histories differ.")
     output.mkdir(parents=True, exist_ok=True)
-    files = {"case.json": case, "solution.json": solution, "evaluation.json": result,
-             "live_trace.json": state["trace"], "reroutes.json": {"reroutes": state["reroutes"]}}
-    for filename, value in files.items():
+    values = (case, solution, result, state["trace"], {"reroutes": state["reroutes"]})
+    for filename, value in zip(REPLAY_FILENAMES, values, strict=True):
         (output / filename).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {key: result[key] for key in ("complete", "distance_km", "makespan_minutes", "unmet_target")}
 
@@ -180,19 +189,27 @@ class DemoHandler(BaseHTTPRequestHandler):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", type=Path, nargs="?", help=f"benchmark case (default: {DEFAULT_CASE})")
-    parser.add_argument("--benchmark", type=Path, required=True, help="directory of the official benchmark v2")
-    parser.add_argument("--visualizer", type=Path, help=f"path to the external HTML (default: {DEFAULT_VISUALIZER} beside the benchmark)")
-    parser.add_argument("--output", type=Path, default=Path("live-output"), help="directory for replay files")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("case", type=Path, nargs="?", help=f"v2 case JSON (default: cases/{DEFAULT_CASE} in the benchmark)")
+    parser.add_argument("--benchmark", type=Path, default=BUNDLED_BENCHMARK,
+                        help="benchmark v2 directory (default: bundled data/benchmarks_v2)")
+    parser.add_argument("--visualizer", type=Path,
+                        help="visualizer HTML (default: beside the benchmark or bundled data/vizualizator.html)")
+    parser.add_argument("--output", type=Path, default=Path("live-output"),
+                        help="directory for verified replay files (default: %(default)s)")
+    parser.add_argument("--port", type=int, default=8765,
+                        help="local browser port, or 0 to pick a free port (default: %(default)s)")
     parser.add_argument("--record", action="store_true", help="run the same test day and export it without a browser")
     args = parser.parse_args(argv)
+    if not args.record and not 0 <= args.port <= 65535:
+        parser.error("--port must be between 0 and 65535")
     try:
         output = args.output.resolve()
         benchmark = args.benchmark.resolve()
-        case_path = args.case or benchmark / "cases" / DEFAULT_CASE
-        if output.is_relative_to(benchmark) or (output / "case.json").resolve() == case_path.resolve():
+        case_path = (args.case or benchmark / "cases" / DEFAULT_CASE).resolve()
+        if output.is_relative_to(benchmark):
             raise ValueError("Choose a replay output directory outside the benchmark inputs.")
+        if any((output / name).resolve() == case_path for name in REPLAY_FILENAMES):
+            raise ValueError("Choose a replay output directory separate from the input case JSON.")
         official = run_path(str(benchmark / "benchmark.py"))
         case = json.loads(case_path.read_text(encoding="utf-8"))
         official["validate_case"](case)
@@ -204,7 +221,7 @@ def main(argv=None):
                 day.step()
             print(json.dumps(export_run(day.sim, output, evaluate)))
         else:
-            visualizer = args.visualizer or benchmark.parent / DEFAULT_VISUALIZER
+            visualizer = args.visualizer or default_visualizer(benchmark)
             handler = partial(DemoHandler, day=day, output=output, evaluate=evaluate,
                               page=visualizer_page(visualizer))
             try:
@@ -216,7 +233,7 @@ def main(argv=None):
             with server:
                 print(f"Open http://127.0.0.1:{server.server_port} and press Play test day.", flush=True)
                 server.serve_forever()
-    except (ValueError, OSError, KeyError) as error:
+    except (ValueError, OSError, KeyError, TypeError) as error:
         parser.exit(1, f"Live demo: {error}\n")
     except KeyboardInterrupt:
         return 0
