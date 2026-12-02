@@ -1,63 +1,85 @@
-# IntroToAI — диспетчер самокатов (хакатон)
+# IntroToAI scooter dispatch hackathon
 
-Командный прототип для хакатона курса Introduction to AI (лекция 14): перераспределение прокатных самокатов между зонами города с помощью фургонов.
+A team prototype for the Introduction to AI hackathon in Lecture 14. It uses vans to rebalance shared scooters across a city.
 
-## Задача
+## Problem
 
-По карте города, текущему и целевому числу самокатов в каждой зоне прототип определяет:
+Given a city map and the current and target scooter counts in every zone, the prototype determines:
 
-- сколько самокатов каждый фургон забирает и выгружает на каждой остановке;
-- в каком порядке фургоны объезжают зоны;
-- по каким направленным дорогам они едут (`edge_ids`).
+- How many scooters each van picks up or drops off at each stop.
+- The order in which the vans visit zones.
+- The directed roads each van takes, represented by `edge_ids`.
 
-Ограничения benchmark v2: 150–200 самокатов, 2–5 фургонов, вместимость 10, фургоны стартуют пустыми и заканчивают пустыми, возвращаться на базу не нужно. Все целевые запасы должны быть достигнуты к `deadline_minutes`. Время проезда зависит от периода дня.
+Each benchmark v2 case has 150–200 scooters and 2–5 vans with capacity for 10 scooters each. Vans start and finish empty and can finish anywhere on the map. All target inventories must be met by `deadline_minutes`. Travel time depends on the time of day.
 
-Метрики: суммарный пробег фургонов (км) минимизируется среди полных решений; время завершения последнего фургона (makespan) выводится отдельно. Прогноз спроса и управление зарядкой вне рамок проекта.
+The solver minimizes total van distance in kilometers among the complete plans it finds. It also reports makespan, the time the last van finishes. Demand forecasting and charging management are outside the project scope.
 
-Солвер учитывает объявленное во входном кейсе расписание перекрытий. Живая симуляция с подачей новых событий после старта запланирована отдельно.
+For benchmark runs, the solver knows the published closure schedule in advance. During the live demo, the simulation passes each closure to the router at its scheduled time. An affected van finishes its current road and reroutes at the next junction.
 
-## Подход
+## Approach
 
-1. **Первый допустимый план.** Расчёт избытка и дефицита по станциям, разбиение перевозок на партии до 10 самокатов, жадное назначение фургонов, поиск путей алгоритмом Дейкстры (uniform-cost search) с учётом времени выезда и перекрытий.
-2. **Улучшение пробега.** Ограниченный детерминированный локальный поиск: перенос и обмен перевозок между фургонами, смена порядка, более короткие участки. Принимаются только допустимые планы; результат — лучший найденный план, а не доказанный оптимум.
-3. **Живая симуляция.** Локальный Python-процесс с браузерной картой: оператор перекрывает дорогу в текущую минуту, роутер перестраивает оставшийся путь.
+1. **Find a feasible plan.** Calculate surplus and deficit at each station, split transfers into batches of up to 10 scooters, assign them greedily to vans, and find paths with Dijkstra's algorithm (uniform-cost search) using departure times and road closures.
+2. **Reduce distance.** Use bounded deterministic local search to move or swap transfers across vans, reorder stops, and try shorter legs. Retain feasible plans and return the best one found within the search budget.
+3. **Simulate the test day.** Run the team solver in a local Python process and follow the vans and road closures on the supplied browser visualizer.
 
-## Запуск и проверка
+## Run and verify
 
-Запускайте команды из корня Git-репозитория. Достаточно Python 3.10+ и стандартной библиотеки. Укажите путь к распакованному benchmark v2. В примере он лежит в соседней папке `data`.
+Run commands from the Git repository root. The solver uses Python 3.10+ and the standard library. The examples assume the unpacked benchmark v2 is in the sibling directory `../benchmarks_v2`.
 
-```bash
-BENCHMARK=../data/benchmarks_v2
-CASE="$BENCHMARK/cases/edge_closure_detour.json"
-python3 -m scooter_solver solve "$CASE" --output /tmp/solution.json
-python3 "$BENCHMARK/benchmark.py" evaluate "$CASE" /tmp/solution.json
-python3 -m unittest discover -s tests -v
+```text
+python -m scooter_solver solve ../benchmarks_v2/cases/edge_closure_detour.json --output ../solution.json
+python ../benchmarks_v2/benchmark.py evaluate ../benchmarks_v2/cases/edge_closure_detour.json ../solution.json
+python -m unittest discover -s tests -v
 ```
 
-Солвер записывает только `routes`. Маршрут содержит `truck_id` и упорядоченные `stops`. В каждой остановке есть `station_id`, одно действие (`pickup` или `drop`) и явные `edge_ids` предыдущего участка, включая дорогу от старта фургона. Если фургон уже в нужном узле, путь равен `[]`. Убедитесь, что оценщик вернул `"complete": true`. В его выводе также есть километры, время проезда и журнал остановок.
+The solution JSON contains only `routes`. Each route contains `truck_id` and ordered `stops`. Each stop has `station_id`, one action (`pickup` or `drop`), and explicit `edge_ids` for the preceding leg, including the first leg from the van's starting node. Use `[]` when the van is already at the required node. Check that the evaluator returns `"complete": true`. It also reports distance, travel time, and stop history.
 
-Для первого плана жадный алгоритм перебирает достижимые пары «источник → получатель» и фургоны, учитывает вместимость и сначала выбирает самое раннее завершение перевозки, затем меньший добавочный пробег. При тупике он пробует ещё три порядка выбора. Дейкстра по времени проезда строит пути на направленном графе. Перекрытие действует в момент въезда на конкретное ребро, включая равенство с допуском `1e-9` минуты. Уже начатый проезд доводится до конца. `Router.find_path(start_node, goal_node, depart_minute, closure_state)` принимает текущее время и известные перекрытия в виде отображения ID дороги в минуту закрытия.
+To find the first plan, the greedy pass considers reachable pickup and delivery pairs and eligible vans. It ranks assignments by earliest transfer completion, then lowest added distance. If it gets stuck, it tries three additional selection orders. Dijkstra's algorithm finds paths by travel time on the directed graph. A road closure applies at edge entry, including equality within a tolerance of `1e-9` minutes. A van already on the edge finishes crossing it. `Router.find_path(start_node, goal_node, depart_minute, closure_state)` takes the current time and a mapping from each known closed edge ID to its closure minute.
 
-`--improve-budget 0` возвращает первый полный план. По умолчанию солвер пробует до 160 изменений. Он переставляет пары погрузки и выгрузки, переносит и обменивает их между фургонами и пробует более короткие дороги. Изменённые участки пересчитываются, а все остановки воспроизводятся в хронологическом порядке. Полные планы сравниваются сначала по суммарному пробегу, затем по makespan. Поиск эвристический, в том числе при подборе более короткой дороги с перекрытиями.
+With `--improve-budget 0`, the solver returns the first complete plan. By default, it tries up to 160 changes. It reorders paired pickups and deliveries, moves and swaps them between vans, and tries shorter roads. It recalculates changed legs and replays all stops chronologically. It compares complete plans by total distance and uses makespan to break ties. Local search and the search for shorter legs under closures are heuristic.
 
-Солвер поддерживает пустые на старте фургоны, читает их вместимость и начальные узлы из кейса. В сбалансированном кейсе запасы в конце совпадают с целями. На синтетических входах с общим избытком лишний запас может остаться на станциях. Официальный оценщик принимает опубликованный формат со сбалансированным запасом и собственными ограничениями корпуса. CLI сообщает об ошибке входа, общем дефиците запаса и неудаче эвристики разными кодами (2, 3 и 4 соответственно).
+The solver reads each empty van's capacity and starting node from the case. In balanced cases, final inventories match the targets exactly. In synthetic cases with an overall surplus, extra scooters can remain at stations. The official evaluator uses the published format with balanced inventory and its own corpus limits. The CLI uses distinct exit codes for invalid input (2), overall scooter shortage (3), and heuristic failure (4).
 
-## Материалы
+### Full benchmark v2
 
-Бенчмарк (`benchmarks_v2`), слайды, `vizualizator.html` и руководство к нему лежат вне репозитория и в Git не добавляются.
+```text
+python -m scooter_solver.benchmark_suite ../benchmarks_v2 --output ../hackathon-output/benchmark --jobs 6 --compare-team-routing
+```
 
-## Документы
+The command checks input hashes against the manifest, verifies solutions with the official evaluator, and writes every run to `benchmark.csv`. The `cases/<id>/team/` and `cases/<id>/greedy/` folders contain explicit solutions, evaluations, and `route_sheets.md` files showing van assignments, stop actions, roads, and timing for each leg. `summary.md` breaks down results by difficulty. Use `--case <id>` to run a single case or `--compare-team-routing` to add a comparison with the same router for both stop plans.
 
-- [HACKATHON_IMPLEMENTATION_PLAN.md](HACKATHON_IMPLEMENTATION_PLAN.md) — план реализации и защиты.
-- [AGENTS.md](AGENTS.md) — правила работы агентов.
-- [docs/agent-work-log.md](docs/agent-work-log.md) — журнал работы.
+Both methods completed **1,000 of 1,000 cases**. The team solver drove **76,681.59 km** compared with **101,239.60 km** for bundled greedy with evaluator routing, a **24.26%** reduction. Median makespan was 50.22 versus 58.10 minutes, and the median paired change was −8.00 minutes. With the same router for both stop plans, the team plan reduced distance by 24.03%. These comparisons measure heuristic performance on the published corpus.
 
-## Сроки
+### Live road closure
 
-- 2 декабря 2026, 19:00 — PDF с составом команды в Telegram.
-- 3 декабря 2026, 08:50 — `TeamName.PDF` с ссылкой на GitLab в Moodle.
-- 3 декабря 2026, с 11:00 — защиты (до 10 минут и 5 минут вопросов).
+```text
+python -m scooter_solver.live_demo --benchmark ../benchmarks_v2 --visualizer "../vizualizator (2).html" --output ../hackathon-output/live-replay
+```
 
-## Статус
+Open the URL printed in the terminal, usually [the local visualizer on port 8765](http://127.0.0.1:8765), and press **Play test day**. Leave the terminal running during the demo. If the port is occupied, stop the previous demo with `Ctrl+C` in its terminal or add `--port 8768` to the launch command. The default case is `edge_closure_detour`. To start with a different case, pass its JSON path as the positional argument. The local server works offline.
 
-Солвер для одного кейса готов. Выборка easy, medium и hard и девять контрольных кейсов подтверждены официальным оценщиком. Симуляция и сводный прогон всего набора остаются отдельными этапами.
+For a regular daytime case with more stops, pass `../benchmarks_v2/cases/easy_daytime_s100.json`. Its closure arrives at minute 2, the router replans at minute 7.09, and the verified run finishes at **14.92 km in 18.95 minutes**.
+
+The initial plan starts with the roads open. The simulator passes closures that occur during the run to the team router at the benchmark's scheduled times. In the default case, `X_D` and `D_X` close at minute 1 while van `v0` is on `A_X` with six scooters. It finishes that leg and, at minute 2, replaces `X_D` with `X_C` and `C_D`. On completion, the server verifies the roads actually traveled with the official evaluator and exports the run automatically. The expected result for this case is **4.9 km, 8 minutes, and zero scooter deficit**.
+
+Add `--record` to run and export the same scenario from the terminal. The export contains `case.json` with the actual closures, `solution.json` with the roads traveled, `evaluation.json`, `live_trace.json`, and `reroutes.json`. To replay the recording, open the supplied visualizer file directly and load `case.json`, `solution.json`, and `reroutes.json` into the corresponding fields.
+
+## Materials
+
+The benchmark (`benchmarks_v2`), course slides, supplied visualizer (`vizualizator (2).html` in the local workspace), and visualizer guide live outside the Git repository.
+
+## Documents
+
+- [Implementation and defense plan](HACKATHON_IMPLEMENTATION_PLAN.md)
+- [Repository instructions for agents](AGENTS.md)
+- [Agent work log](docs/agent-work-log.md)
+
+## Deadlines
+
+- December 2, 2026, 19:00 — One shared PDF with team assignments in Telegram.
+- December 3, 2026, 08:50 — `TeamName.PDF` with a GitLab link in Moodle.
+- December 3, 2026, from 11:00 — Defenses with up to 10 minutes for the presentation and 5 minutes for questions.
+
+## Status
+
+The solver, batch report, and simulation are ready for a local demonstration. The official evaluator confirmed all benchmark cases and the live run. Submission requires the actual team contributions, a PDF that follows the course rules, and a GitLab repository link.

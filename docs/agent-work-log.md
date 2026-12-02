@@ -1,62 +1,62 @@
-# Журнал работы агентов
+# Agent work log
 
-Добавляй новую запись в конец. Начни её до изменения файлов и дополни результатами перед завершением. Прошлые записи сохраняй.
+Append new entries at the end. Start an entry before editing files and add the results before finishing. Preserve earlier entries.
 
-## Шаблон записи
+## Entry template
 
 ```markdown
-## ГГГГ-ММ-ДД — Название задачи
+## YYYY-MM-DD — Task title
 
-- Статус: в работе / завершено / заблокировано
-- Цель:
-- Изменённые файлы:
-- Решения и выполненная работа:
-- Проверки (команда → фактический результат):
-- Блокеры и следующий шаг:
+- **Status** — In progress / Complete / Blocked
+- **Goal**
+- **Files changed**
+- **Decisions and work performed**
+- **Checks (command → observed result)**
+- **Blockers and next step**
 ```
 
-## 2026-12-02 — Подготовка правил для агентов
+## 2026-12-02 — Repository instructions for agents
 
-- Статус: завершено
-- Цель: договориться, где читать инструкции и как передавать контекст между сессиями.
-- Изменённые файлы: `AGENTS.md`, `docs/agent-work-log.md`.
-- Решения: правила хранятся в `AGENTS.md`.
-- Проверки: тесты проекта не запускались; изменение касается только документации.
-- Следующий шаг: реализовать солвер по плану хакатона и записать результаты проверки benchmark v2.
+- **Status** — Complete.
+- **Goal** — Agree where to find instructions and how to carry context across sessions.
+- **Files changed** — `AGENTS.md` and `docs/agent-work-log.md`.
+- **Decisions** — Store the instructions in `AGENTS.md`.
+- **Checks** — The change was limited to documentation. Project tests were skipped.
+- **Next step** — Implement the solver using the hackathon plan and record the benchmark v2 verification results.
 
-## 2026-12-02 — README и удаление AGENT.md
+## 2026-12-02 — README and removal of AGENT.md
 
-- Статус: завершено
-- Цель: убрать лишний `AGENT.md` и описать проект в README.
-- Изменённые файлы: `AGENT.md` (удалён), `README.md`, `docs/agent-work-log.md`.
-- Проверки: только документация, тесты не запускались.
-- Следующий шаг: реализовать солвер по плану.
+- **Status** — Complete.
+- **Goal** — Remove the redundant `AGENT.md` and describe the project in the README.
+- **Files changed** — Removed `AGENT.md` and updated `README.md` and `docs/agent-work-log.md`.
+- **Checks** — The change was limited to documentation. Project tests were skipped.
+- **Next step** — Implement the solver as planned.
 
-## 2026-12-02 — Обобщение AGENTS.md
+## 2026-12-02 — Generalize AGENTS.md
 
-- Статус: завершено
-- Цель: убрать из `AGENTS.md` привязку к локальной структуре папок одного участника, сделать правила общими.
-- Изменённые файлы: `AGENTS.md`, `docs/agent-work-log.md`.
-- Проверки: только документация, тесты не запускались.
+- **Status** — Complete.
+- **Goal** — Make `AGENTS.md` apply to every checkout by removing references to one participant's directory layout.
+- **Files changed** — `AGENTS.md` and `docs/agent-work-log.md`.
+- **Checks** — The change was limited to documentation. Project tests were skipped.
 
-## 2026-12-02 — Солвер перераспределения самокатов v2
+## 2026-12-02 — Scooter rebalancing solver v2
 
-Сделано. Ветка `solver_v1` создана после `git fetch origin main codex/hackathon-implementation-plan` от `79a6636`, который включает `origin/main` (`063ef77`). Git-корень в этой рабочей копии — `/Users/egorg/Documents/IntroToAI_Hackathon/IntroToAI`.
+The solver was implemented on branch `solver_v1`, created at `79a6636` after running `git fetch origin main codex/hackathon-implementation-plan`. That commit includes `origin/main` (`063ef77`). The Git root for this checkout was `/Users/egorg/Documents/IntroToAI_Hackathon/IntroToAI`.
 
-Изучены слайды 21–25, командный план, правила единой проверки, руководство визуализатора, benchmark v2, контрольные кейсы и сохранённый greedy. Оценщик требует отсутствия дефицита. Поскольку он принимает сбалансированные кейсы, при пустых фургонах это означает точное достижение целей. Для синтетических входов солвер допускает остаточный избыток. Остановки с равными временами упорядочены по ID фургона, а остановки одного фургона — по их порядку в маршруте. Допуск `1e-9` применяется к въезду на дорогу и дедлайну. Сами времена остановок сравниваются без округления.
+Reviewed slides 21–25, the team plan, the common evaluation rules, the visualizer guide, benchmark v2, the reference cases, and the saved greedy baseline. The evaluator requires zero deficit. Since it accepts balanced cases, empty vans at the end imply exact targets at all stations. The solver allows residual surplus for synthetic inputs. Stops with identical timestamps are ordered by van ID and then by stop order within each van's route. A tolerance of `1e-9` applies to edge entry and the deadline. The solver compares stop times at full precision.
 
-Добавлены пакет `scooter_solver/` (модель, маршрутизация, планировщик, проверка и CLI), `tests/test_solver.py` и `.gitignore` для кэшей Python. Обновлены `README.md` и текущая запись. Жадный проход, три повторных порядка выбора и поиск по окрестности детерминированы. Сценарий с перекрытием проверен официально до добавления оптимизации.
+Added the `scooter_solver/` package (model, routing, planning, validation, and CLI), `tests/test_solver.py`, and `.gitignore` for Python caches. Updated `README.md` and this entry. The greedy pass, the three retry orders, and the neighborhood search are deterministic. The closure scenario passed the official evaluator before local search was added.
 
-### Проверки
+### Checks
 
 ```bash
 python3 -m unittest discover -s tests -v
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ../data/benchmarks_v2 -p 'test_benchmark.py' -v
 ```
 
-На Python 3.15.2 прошли все 21 тест солвера и все 12 тестов benchmark. Тесты поставщика сверили метрики эталонов, контрольные суммы корпуса и ожидаемые ошибки оценщика. Два запуска CLI на `hard_morning_s11` с бюджетом 160 и `PYTHONHASHSEED` 5 и 17 дали побайтово одинаковый JSON.
+All 21 solver tests and 12 benchmark tests passed on Python 3.15.2. The vendor tests checked reference metrics, corpus checksums, and expected evaluator errors. Two CLI runs on `hard_morning_s11` with budget 160 and `PYTHONHASHSEED` values of 5 and 17 produced byte-identical JSON.
 
-Отдельно запустили CLI солвера и команду `evaluate` с каждым из двух бюджетов. Команды выполняются из Git-корня.
+The solver CLI and the `evaluate` command were also run with each of the two budgets. These commands ran from the Git root.
 
 ```bash
 BENCHMARK=../data/benchmarks_v2
@@ -73,24 +73,24 @@ for CASE in "$BENCHMARK"/cases/{easy,medium,hard}_morning_s11.json "$BENCHMARK"/
 done
 ```
 
-В столбцах с метриками указаны километры и минуты соответственно, с округлением до двух знаков.
+The metric columns show kilometers and minutes, respectively, rounded to two decimal places.
 
-| Кейс | `complete` (0 / 160) | Бюджет 0 (км / мин) | Бюджет 160 (км / мин) | Эталон (км / мин) |
+| Case | `complete` (0 / 160) | Budget 0 (km / min) | Budget 160 (km / min) | Reference (km / min) |
 | --- | --- | ---: | ---: | ---: |
-| `easy_morning_s11` | true / true | 19,39 / 30,26 | 13,36 / 21,17 | — |
-| `medium_morning_s11` | true / true | 55,31 / 54,18 | 51,78 / 71,10 | — |
-| `hard_morning_s11` | true / true | 142,25 / 85,78 | 141,93 / 85,78 | — |
+| `easy_morning_s11` | true / true | 19.39 / 30.26 | 13.36 / 21.17 | — |
+| `medium_morning_s11` | true / true | 55.31 / 54.18 | 51.78 / 71.10 | — |
+| `hard_morning_s11` | true / true | 142.25 / 85.78 | 141.93 / 85.78 | — |
 | `edge_balanced` | true / true | 0 / 0 | 0 / 0 | 0 / 0 |
 | `edge_capacity_multiple_trips` | true / true | 4 / 4 | 4 / 4 | 6 / 12 |
-| `edge_closure_at_junction` | true / true | 3,40 / 8 | 3,40 / 8 | 3,40 / 8 |
-| `edge_closure_detour` | true / true | 4,90 / 8 | 4,90 / 8 | 4,90 / 8 |
+| `edge_closure_at_junction` | true / true | 3.40 / 8 | 3.40 / 8 | 3.40 / 8 |
+| `edge_closure_detour` | true / true | 4.90 / 8 | 4.90 / 8 | 4.90 / 8 |
 | `edge_closure_during_traversal` | true / true | 2 / 4 | 2 / 4 | 2 / 4 |
-| `edge_parallel_vans` | true / true | 3,50 / 4 | 3,50 / 4 | 3,50 / 4 |
+| `edge_parallel_vans` | true / true | 3.50 / 4 | 3.50 / 4 | 3.50 / 4 |
 | `edge_single_transfer` | true / true | 2 / 4 | 2 / 4 | 2 / 4 |
-| `edge_submitted_detour` | true / true | 3,40 / 8 | 3,40 / 8 | 3,40 / 8 |
-| `edge_traffic_changes_path` | true / true | 3,40 / 8 | 2 / 12 | 3,40 / 8 |
+| `edge_submitted_detour` | true / true | 3.40 / 8 | 3.40 / 8 | 3.40 / 8 |
+| `edge_traffic_changes_path` | true / true | 3.40 / 8 | 2 / 12 | 3.40 / 8 |
 
-Все девять опубликованных эталонов дополнительно воспроизведены CLI оценщика с `complete: true`, метрики сверены с полем `expected`. Контрольные ответы проверяют воспроизведение заданных маршрутов. Например, на `edge_capacity_multiple_trips` солвер задействовал два фургона параллельно.
+The evaluator CLI also replayed all nine published references with `complete: true`, and the metrics matched each `expected` field. The reference answers check the replay of specified routes. In `edge_capacity_multiple_trips`, for example, the team solver used two vans in parallel.
 
 ```bash
 for REFERENCE in "$BENCHMARK"/reference/edge_*.json; do
@@ -101,7 +101,7 @@ for REFERENCE in "$BENCHMARK"/reference/edge_*.json; do
 done
 ```
 
-Для отрицательной проверки оценщик вернул код 1 и `Error: v0: invalid or closed edge X_D at minute 2`.
+The negative check returned exit code 1 and `Error: v0: invalid or closed edge X_D at minute 2`.
 
 ```bash
 cat > "$OUT/negative.solution.json" <<'JSON'
@@ -110,4 +110,32 @@ JSON
 python3 "$BENCHMARK/benchmark.py" evaluate "$BENCHMARK/cases/edge_closure_at_junction.json" "$OUT/negative.solution.json"
 ```
 
-Пропусков и неожиданных ошибок в запущенных тестах нет. По заданному объёму работ солвер проверен на выборке, а сравнение сделано с его собственным жадным планом. Полный прогон, сравнение с сохранённым greedy и живая инъекция событий относятся к другим этапам.
+The tests had zero skips and zero unexpected errors. This task covered a sample of the corpus and compared the solver against its own greedy plan. The full benchmark run, comparison to saved greedy solutions, and live event injection were scheduled for later stages.
+
+## 2026-12-02 — Prepare the prototype for the defense
+
+- **Status** — Prototype and local verification complete. Submission materials were deferred at the user's request.
+- **Goal** — Complete the full benchmark run and route export, the live closure demo, and defense materials.
+- **Starting point** — Clean branch `solver_v1` at `94f60ec`. The original 21 solver tests and 12 vendor tests passed on Python 3.13.7.
+- **Files changed** — `scooter_solver/benchmark_suite.py`, `scooter_solver/live.py`, `scooter_solver/live_demo.py`, `scooter_solver/demo_ui/{index.html,demo.css,demo.js}`, `tests/test_benchmark_suite.py`, `tests/test_live.py`, `README.md`, and `docs/agent-work-log.md`.
+- **Decisions** — The requirements were checked against official slides 15 and 17–25. The main table used the actual roads traveled by bundled greedy with evaluator routing. A separate table used the team router for both stop plans. The live run starts with an open map and preserves completed actions and in-progress traversals when a road closes. An operator can inject an event before departure, with the evaluator's time tolerance applied. Events are confined to the interval from start to deadline. The export compares the official traversal history to the live run.
+- **Benchmark check** — `python -m scooter_solver.benchmark_suite ../benchmarks_v2 --output ../hackathon-output/benchmark --jobs 6 --compare-team-routing` produced 1,000 complete solutions for each method, verified 1,000 case hashes, explicitly replayed 1,000 greedy routes, and checked nine reference answers. Distance fell by 24.26%, the median paired change in makespan was −8.00 min, and distance fell by 24.03% when both stop plans used the same router. Verified 4,000 CSV rows and the presence of 2,000 route sheets.
+- **Live run check** — `python -m scooter_solver.live_demo ../benchmarks_v2/cases/edge_closure_detour.json --benchmark ../benchmarks_v2 --output ../hackathon-output/live-replay --record` returned `complete: true`, 4.9 km, 8 minutes, and zero deficit. Chromium checks covered starting the run, closing the road at minute 1, rerouting at minute 2, finishing, exporting, and resetting. The supplied visualizer checks covered loading all three files, metrics, the reroute marker, and playback.
+- **Code checks** — `python -m unittest discover -s tests -q` ran 32 tests. `python -m unittest discover -s ../benchmarks_v2 -p test_benchmark.py -q` ran 12 tests. `git diff --check` passed. A review reproduced two closure timing edge cases. New regression tests confirmed the fixes.
+- The artifacts are outside Git in `../hackathon-output/`. `defense-notes.md` includes the rules, walkthrough, and links to verified results. The configured `origin` points to GitHub. Course submission requires GitLab.
+
+## 2026-12-02 — English materials and one-button live demo
+
+- **Status** — Complete.
+- **Goal** — Translate project materials and run the live scenario through the supplied visualizer outside the repository. Keep the official input files available in their published form.
+- **Files** — Translated `AGENTS.md`, `README.md`, and this journal. Updated `HACKATHON_IMPLEMENTATION_PLAN.md`. Outside Git, translated `defense-notes.md` and added `uniform-rules.en.md` and `benchmark-readme.en.md` under `../hackathon-output/`. Implemented the player in `scooter_solver/live.py`, `scooter_solver/live_demo.py`, and `scooter_solver/play_test_day.js`. Retired the previous team canvas and added timing and playback regression coverage in `tests/test_live.py`.
+- **Playback** — The local server reads the supplied HTML. **Play test day** starts with an open-graph plan, applies the benchmark's closures at their published times, and animates the simulator's actual traversals. The final run is verified and exported automatically. The CLI accepts another benchmark case or `--record` for terminal playback.
+- **Checks** — 36 project tests and 12 official evaluator tests passed. Official replay matched all nine published controls and two daytime cases. Chromium verified one-button playback, preserved the pickup and drop-off highlights, checked the closure and reroute times, validated the automatic export, and ran the test a second time. The default finished at 4.9 km and 8 minutes. The `easy_daytime_s100` example finished at 14.92 km and 18.95 minutes. Both had zero deficit. The supplied visualizer's SHA-256 stayed unchanged, and the project documents and English translations contain no Cyrillic text.
+
+## 2026-12-02 — Visualizer loading hang
+
+- **Status** — Complete.
+- **Goal** — Make the live visualizer load reliably when a browser opens idle connections or another demo process already uses the port.
+- **Reproduction** — Port 8765 accepted TCP connections with no HTTP response and showed two Python listeners. A single idle socket also blocked an independent HTTP request on a fresh instance of the original server.
+- **Changes** — `scooter_solver/live_demo.py` now handles browser connections on separate threads, expires idle request sockets, serializes simulation updates and exports, and uses an exclusive socket bind on Windows. The CLI reports when a port is unavailable. Updated the launch instructions in `README.md` and added two regressions in `tests/test_live.py`.
+- **Checks** — All 38 project tests and 12 official evaluator tests passed. A second CLI process received a port-unavailable error. Chromium loaded the supplied visualizer while another socket stayed idle and completed the one-button run at 4.9 km and 8 minutes with zero deficit. A fresh copy of the demo was started on port 8768.

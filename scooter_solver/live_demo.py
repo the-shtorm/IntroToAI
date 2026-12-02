@@ -1,0 +1,217 @@
+"""Play a benchmark day live in the supplied, external visualizer."""
+
+import argparse
+from collections import deque
+from errno import EACCES, EADDRINUSE
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from math import inf, isclose
+from pathlib import Path
+from runpy import run_path
+import socket
+from threading import Lock
+
+from .live import Simulation
+from .routing import EPS
+
+
+BRIDGE = Path(__file__).with_name("play_test_day.js")
+DEFAULT_CASE = "edge_closure_detour.json"
+DEFAULT_VISUALIZER = "vizualizator (2).html"
+
+
+class DemoDay:
+    def __init__(self, case_data):
+        self.sim = Simulation(case_data)
+        self.schedule = sorted(case_data["events"], key=lambda event: event["at_minute"])
+        self.pending = deque(self.schedule)
+
+    def start(self):
+        self.sim.reset()
+        self.pending = deque(self.schedule)
+        initial = []
+        while self.pending and self.pending[0]["at_minute"] <= EPS:
+            initial.append(self.pending.popleft())
+        self.sim.start(initial)
+
+    def _next_closure(self, arrival):
+        if self.pending and arrival < inf and self.pending[0]["at_minute"] <= arrival + EPS:
+            return self.pending[0]
+        return None
+
+    def step(self):
+        if not self.sim.started:
+            raise ValueError("Press Play test day first.")
+        event = self._next_closure(self.sim.next_arrival())
+        if event is None:
+            self.sim.step()
+            return
+        minute = event["at_minute"]
+        self.sim.advance(max(self.sim.minute, minute))
+        fresh = set(event["edge_ids"]) - self.sim.closures.keys()
+        if fresh:
+            self.sim.close_edges(fresh, at_minute=minute)
+        self.pending.popleft()
+
+    def frame(self):
+        state = self.sim.snapshot()
+        next_minute = state["next_minute"]
+        event = self._next_closure(next_minute if next_minute is not None else inf)
+        return {"state": state, "events": self.sim.events,
+                "next_minute": event["at_minute"] if event is not None else next_minute}
+
+
+def visualizer_page(path):
+    source = path.read_text(encoding="utf-8-sig")
+    prefix, end, suffix = source.rpartition("</body>")
+    if not end or 'id="btn-play"' not in prefix:
+        raise ValueError("Choose the supplied vizualizator HTML file.")
+    return (prefix + '<script src="/play-test-day.js"></script>\n' + end + suffix).encode()
+
+
+def export_run(sim, output, evaluate):
+    case, solution = sim.replay()
+    state = sim.snapshot()
+    result = evaluate(case, solution)
+    if (not result["complete"] or result["final_stock"] != state["stock"]
+            or not isclose(result["distance_km"], state["distance_km"], abs_tol=1e-9)
+            or not isclose(result["makespan_minutes"], state["minute"], abs_tol=1e-9)):
+        raise ValueError("The official evaluator disagrees with the live replay.")
+    for route in result["routes"]:
+        if route["traversals"] != sim.vans[route["truck_id"]].driven:
+            raise ValueError("The live and official traversal histories differ.")
+    output.mkdir(parents=True, exist_ok=True)
+    files = {"case.json": case, "solution.json": solution, "evaluation.json": result,
+             "live_trace.json": state["trace"], "reroutes.json": {"reroutes": state["reroutes"]}}
+    for filename, value in files.items():
+        (output / filename).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {key: result[key] for key in ("complete", "distance_km", "makespan_minutes", "unmet_target")}
+
+
+class DemoServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR can let a second server take traffic from the first.
+    allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
+    def __init__(self, address, handler):
+        self.state_lock = Lock()
+        super().__init__(address, handler)
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+class DemoHandler(BaseHTTPRequestHandler):
+    # Browsers may connect before they have a request to send.
+    timeout = 5
+
+    def __init__(self, *args, day, output, evaluate, page, **kwargs):
+        self.day, self.output, self.evaluate, self.page = day, output, evaluate, page
+        super().__init__(*args, **kwargs)
+
+    def _send(self, status, content, mime):
+        self.send_response(status)
+        self.send_header("Content-Type", f"{mime}; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _json(self, data, status=200):
+        self._send(status, json.dumps(data).encode(), "application/json")
+
+    def _is_local(self):
+        host = f"127.0.0.1:{self.server.server_port}"
+        if self.headers.get("Host") == host and self.headers.get("Origin") in (None, f"http://{host}"):
+            return True
+        self._json({"error": f"Open the demo at http://{host}."}, 403)
+        return False
+
+    def do_GET(self):
+        if not self._is_local():
+            return
+        if self.path == "/":
+            self._send(200, self.page, "text/html")
+        elif self.path == "/play-test-day.js":
+            self._send(200, BRIDGE.read_bytes(), "text/javascript")
+        elif self.path == "/api/session":
+            with self.server.state_lock:
+                session = json.dumps({"case": self.day.sim.case_data, "plan": self.day.sim.initial_plan,
+                                      **self.day.frame()}).encode()
+            self._send(200, session, "application/json")
+        else:
+            self._json({"error": "Page not found."}, 404)
+
+    def do_POST(self):
+        if not self._is_local():
+            return
+        controls = {"/api/start": self.day.start, "/api/step": self.day.step}
+        if self.path not in controls:
+            self._json({"error": "Control not found."}, 404)
+            return
+        try:
+            if self.headers.get_content_type() != "application/json":
+                raise ValueError("Use the live playback controls to run the test day.")
+            with self.server.state_lock:
+                controls[self.path]()
+                frame = self.day.frame()
+                if frame["state"]["status"] == "complete":
+                    frame["official"] = export_run(self.day.sim, self.output, self.evaluate)
+                response = json.dumps(frame).encode()
+        except ValueError as error:
+            self._json({"error": str(error)}, 400)
+        except OSError as error:
+            self._json({"error": f"Could not save replay: {error}"}, 500)
+        else:
+            self._send(200, response, "application/json")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case", type=Path, nargs="?", help=f"benchmark case (default: {DEFAULT_CASE})")
+    parser.add_argument("--benchmark", type=Path, required=True, help="directory of the official benchmark v2")
+    parser.add_argument("--visualizer", type=Path, help=f"path to the external HTML (default: {DEFAULT_VISUALIZER} beside the benchmark)")
+    parser.add_argument("--output", type=Path, default=Path("live-output"), help="directory for replay files")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--record", action="store_true", help="run the same test day and export it without a browser")
+    args = parser.parse_args(argv)
+    try:
+        output = args.output.resolve()
+        benchmark = args.benchmark.resolve()
+        case_path = args.case or benchmark / "cases" / DEFAULT_CASE
+        if output.is_relative_to(benchmark) or (output / "case.json").resolve() == case_path.resolve():
+            raise ValueError("Choose a replay output directory outside the benchmark inputs.")
+        official = run_path(str(benchmark / "benchmark.py"))
+        case = json.loads(case_path.read_text(encoding="utf-8"))
+        official["validate_case"](case)
+        day = DemoDay(case)
+        evaluate = official["evaluate"]
+        if args.record:
+            day.start()
+            while day.sim.next_arrival() < inf:
+                day.step()
+            print(json.dumps(export_run(day.sim, output, evaluate)))
+        else:
+            visualizer = args.visualizer or benchmark.parent / DEFAULT_VISUALIZER
+            handler = partial(DemoHandler, day=day, output=output, evaluate=evaluate,
+                              page=visualizer_page(visualizer))
+            try:
+                server = DemoServer(("127.0.0.1", args.port), handler)
+            except OSError as error:
+                if error.errno in (EACCES, EADDRINUSE) or getattr(error, "winerror", None) in (10013, 10048):
+                    raise ValueError(f"Port {args.port} is unavailable. Stop the previous demo or choose another --port.") from error
+                raise
+            with server:
+                print(f"Open http://127.0.0.1:{server.server_port} and press Play test day.", flush=True)
+                server.serve_forever()
+    except (ValueError, OSError, KeyError) as error:
+        parser.exit(1, f"Live demo: {error}\n")
+    except KeyboardInterrupt:
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,6 +1,6 @@
-# Работа агентов с репозиторием
+# Working in this repository
 
-- Перед изменением кода прочитай [README.md](README.md) и [план реализации](HACKATHON_IMPLEMENTATION_PLAN.md). При работе с солвером сверяй формат решения и метрики с официальным оценщиком benchmark v2, не меняя его.
-- Для каждой задачи с изменением файлов добавь запись в [журнал работы агентов](docs/agent-work-log.md). Открой запись в начале работы и дополни её по мере выполнения. Сохраняй прежние записи.
-- Запиши дату, цель, выполненные действия и затронутые файлы. Отметь решения, влияющие на поведение системы, команды проверки и их результаты. Если часть проверок или работы осталась, укажи конкретный блокер.
-- Записывай сведения, достаточные для воспроизведения изменений и проверок. Исключай секреты, личные данные, тексты переписок и полный вывод команд с чувствительными данными.
+- Read [README.md](README.md) and the [implementation plan](HACKATHON_IMPLEMENTATION_PLAN.md) before changing code. When working on the solver, check the solution format and metrics against the official benchmark v2 evaluator. Keep the evaluator in its published form.
+- Add an entry to the [agent work log](docs/agent-work-log.md) for each task that changes files. Start the entry before making changes and update it as work progresses. Preserve earlier entries.
+- Record the date, goal, work performed, and files affected. Document decisions that affect system behavior, verification commands, and their results. If work or verification is pending, name the specific blocker.
+- Include enough detail to reproduce the changes and checks. Omit secrets, personal data, private correspondence, and full command output containing sensitive information.

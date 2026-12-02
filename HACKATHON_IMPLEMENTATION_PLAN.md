@@ -10,11 +10,11 @@ Deliver three pieces of evidence for the defense:
 
 1. A team-generated allocation and per-van route sheets with pickup and drop-off counts, road sequences, travel times, and distances.
 2. An official evaluator report for all 1,000 manifest cases, with completion counts, distance, makespan, and a paired comparison against greedy.
-3. A live simulation in which the presenter injects a road closure after the vans start. Show the team router updating the affected path and completing the deliveries.
+3. A one-button live simulation that injects a road closure after the vans start. Show the team router updating the affected path and completing the deliveries.
 
 ## 2. Supplied visualizer review
 
-**Decision.** Use `vizualizator.html` for offline replay and route-sheet inspection. Build a small team-owned live view for the closure demo. Generate the benchmark comparison table from Python and use it in the slides.
+**Decision.** Use the supplied visualizer outside the repository for the live demo, offline replay, and route-sheet inspection. A local Python process sends its live state to that visualizer. Generate the benchmark comparison table from Python and use it in the slides.
 
 | Capability | Supplied visualizer | Plan |
 |---|---|---|
@@ -22,7 +22,7 @@ Deliver three pieces of evidence for the defense:
 | Show allocation, inventory and van movement | Shows van-to-zone assignment, scooter inventory and targets, animated trips, and van loads. | Reuse for replay and show these values in the live demo for the selected case. |
 | Show route sheets and per-case metrics | Lists stops, paths, times, distance, completion and remaining deficit. A stop with both a pickup and drop-off displays only the pickup. | Keep one action per stop for replay or use the team-generated route sheet when a stop has both actions. |
 | Show a planned closure | Displays closures from case events. The browser’s automatic router can display a reroute when paths are omitted. | Use explicit paths for the full-solution comparison. |
-| Inject an unexpected closure and call the team router | A road click stops playback, resets the clock to zero, and rebuilds the replay with the closure at minute 0.001. Start only advances the playback clock. Explicit paths through closed roads are rejected. | Implement a live session that accepts the event at the current clock and updates outstanding paths. |
+| Inject a closure during travel and call the team router | In the standalone file, a road click resets the replay and schedules a closure at minute 0.001. | The live adapter feeds announced events and actual traversals to the renderer as the Python test day advances. |
 | Compare the whole suite | Displays one case at a time. | Aggregate the evaluator output into a benchmark table for the deck. |
 
 I checked the JS evaluator and road-click handler directly. The built-in detour scenario reproduced **4.9 km and 8 minutes** in both path modes. The automatic path showed one reroute and the explicit detour showed zero. An explicit path entering the closed road was rejected. The HTML has its own JavaScript replay implementation, so use the unmodified official Python evaluator for scoring and the live session event log for team replans.
@@ -66,25 +66,23 @@ Official verification command from the project root after unpacking the benchmar
 python benchmarks_v2/benchmark.py evaluate benchmarks_v2/cases/edge_closure_detour.json solution.json
 ```
 
-## 4. Team live visualizer
+## 4. Live demo using the supplied visualizer
 
-**MVP.** A browser page backed by a local Python process. The page renders the directed city graph on a canvas and sends controls to the Python simulation. Python owns the clock, planning, and event history, so the demo runs the same router as the batch tool and works offline.
+**Demo.** The local Python server reads the supplied HTML from disk and attaches a playback adapter when serving it. The supplied visualizer renders the city map, vans, inventory, and route sheets. Python owns the simulated events, routing, and official verification. The browser animates each van between server updates.
 
 | Component | Implementation |
 |---|---|
 | **Simulation state** | Store current minute, station stock, active closures, and each van’s load, next stop and completed visits. For an in-flight van retain the edge and its entry and exit time. Keep actual traversal history and the current route suffix. |
-| **Controls** | Start demo, advance to a chosen minute or next event, close the selected road now, continue to completion, and reset. Apply one command at a time. Bind the server to loopback and use the case’s road IDs for selection. |
-| **Closure handling** | Timestamp the transition at the current simulated minute. Mark both directions when closing a bidirectional road. Keep visits and traversals already executed. At the next junction, reroute the affected van to its pending stop through the open graph, then recompute later legs and ETAs. Report a blocked or deadline-infeasible route if the remaining plan cannot be completed. |
-| **Map and evidence** | Distinguish traveled roads, the superseded path and the replacement path. Show the closure and replanning times, van load, station current/target counts, clock and completion status. Show final distance and makespan from official replay. |
+| **Controls** | Press **Play test day** to run the selected case through to verification. Press it again after completion to start a new run. The server binds to loopback. |
+| **Closure handling** | Hold case events outside the initial plan and apply their directed road IDs as the clock reaches each scheduled minute. Preserve visits and in-flight traversals. At the next junction, reroute the affected van to its pending stop. Report a blocked or deadline-infeasible route if the remaining plan cannot be completed. |
+| **Map and evidence** | The supplied map shows actual traversals and closures. The live event log names the previous and replacement paths and records closure and rerouting times. Show final distance and makespan from the official evaluator. |
 | **Export** | Serialize actual driven edges per stop into explicit `edge_ids` and serialize the observed closures into a copy of the demo case. Replay those files with official Python. Keep the event log as evidence of when the team router was called. |
-
-Build in this order: implement the event-driven state and trace in Python, validate the trace end to end, then wire up the canvas and controls. A deterministic step-through is sufficient for the first defense-ready version. Add smooth playback only after the closure flow is reliable.
 
 ### Demo and regression checks
 
-1. Load `edge_closure_detour` with its reference stop allocation and start planning with future closures withheld. Show van `v0` picking up six scooters at A and its initial path via X to D.
-2. Advance to minute 1 while the van travels A → X. Close X → D and D → X. Show the unchanged clock and load as the van continues to X.
-3. At minute 2, show the team router replacing the remaining path with X → C → D. Continue until both vans deliver and empty their loads. The reference allocation gives **4.9 km, 8 minutes, and zero remaining deficit** with this closure. Show the measured replay result.
+1. Launch the default `edge_closure_detour` case and press **Play test day**. The team planner starts with future closures withheld. Show van `v0` picking up six scooters at A and its initial path via X to D.
+2. At minute 1 while the van travels A → X, the test driver announces the closure of X → D and D → X. The van retains its load and continues to X.
+3. At minute 2, show the team router replacing the remaining path with X → C → D. Playback continues until both vans deliver and empty their loads. The verified result is **4.9 km, 8 minutes, and zero remaining deficit**.
 4. Test a closure exactly at a departure, a closure on the edge a van has already entered, an alternate event time and a case with no remaining path. Confirm completed pickups are never repeated, van load is conserved, and rejected paths are labeled.
 5. Keep a verified offline replay and a saved live trace for the defense backup. Label each as recorded evidence when presenting it.
 
@@ -108,7 +106,7 @@ Set the contracts and assign owners first. Run the controls and sample cases nex
 | 3. Method | Surplus and deficit allocation, uniform-cost search for roads, timed feasibility and mileage improvement. | 80 s |
 | 4. Allocation and route sheet | One benchmark’s van assignments, stop actions, road segments and timestamps. | 50 s |
 | 5. Benchmark results | Completion by difficulty, paired km and makespan against the labeled greedy baseline, and what the results support. | 70 s |
-| 6. Live prototype | Start, advance, inject the closure, show the reroute and finish with official replay metrics. | 150 s |
+| 6. Live prototype | Press Play test day and explain the in-motion closure, reroute, and official verification. | 150 s |
 | 7. Pros, cons and future work | Separate slides for pros and cons and for future work. Discuss feasibility checks, heuristic limits and one next improvement. | 65 s |
 | 8. Source and credits | GitLab link and a slide identifying any extra functionality used from other teams. Credit the shared visualizer if it is used. | 25 s |
 
