@@ -73,7 +73,7 @@ python benchmarks_v2/benchmark.py evaluate benchmarks_v2/cases/edge_closure_deto
 | Component | Implementation |
 |---|---|
 | **Simulation state** | Store current minute, station stock, active closures, and each van’s load, next stop and completed visits. For an in-flight van retain the edge and its entry and exit time. Keep actual traversal history and the current route suffix. |
-| **Controls** | Press **Play test day** to run the selected case through to verification. Press it again after completion to start a new run. The server binds to loopback. |
+| **Controls** | Start with **Play test day**. The presentation view pauses at reroutes by default. **Resume** continues playback, **Next event** advances by one dispatch event, and the timeline lets the presenter inspect earlier events. Press **Replay test day** after completion to start a new run. The server binds to loopback. |
 | **Closure handling** | Hold case events outside the initial plan and apply their directed road IDs as the clock reaches each scheduled minute. Preserve visits and in-flight traversals. At the next junction, reroute the affected van to its pending stop. Report a blocked or deadline-infeasible route if the remaining plan cannot be completed. |
 | **Map and evidence** | The supplied map shows actual traversals and closures. The live event log names the previous and replacement paths and records closure and rerouting times. Show final distance and makespan from the official evaluator. |
 | **Export** | Serialize actual driven edges per stop into explicit `edge_ids` and serialize the observed closures into a copy of the demo case. Replay those files with official Python. Keep the event log as evidence of when the team router was called. |
@@ -82,7 +82,7 @@ python benchmarks_v2/benchmark.py evaluate benchmarks_v2/cases/edge_closure_deto
 
 1. Launch the default `edge_closure_detour` case and press **Play test day**. The team planner starts with future closures withheld. Show van `v0` picking up six scooters at A and its initial path via X to D.
 2. At minute 1 while the van travels A → X, the test driver announces the closure of X → D and D → X. The van retains its load and continues to X.
-3. At minute 2, show the team router replacing the remaining path with X → C → D. Playback continues until both vans deliver and empty their loads. The verified result is **4.9 km, 8 minutes, and zero remaining deficit**.
+3. Playback pauses at minute 2 as the team router replaces the remaining path with X → C → D. Compare both paths in the event detail and press **Resume**. Both vans deliver and empty their loads. The verified result is **4.9 km, 8 minutes, and zero remaining deficit**.
 4. Test a closure exactly at a departure, a closure on the edge a van has already entered, an alternate event time and a case with no remaining path. Confirm completed pickups are never repeated, van load is conserved, and rejected paths are labeled.
 5. Keep a verified offline replay and a saved live trace for the defense backup. Label each as recorded evidence when presenting it.
 

@@ -52,21 +52,29 @@ Both methods completed **1,000 of 1,000 cases**. The team solver drove **76,681.
 
 ### Live road closure
 
+`--benchmark` and `--visualizer` point to the supplied materials. If they are unpacked in a sibling `data` folder, run this from the repository root.
+
 ```text
-python -m scooter_solver.live_demo --benchmark ../benchmarks_v2 --visualizer "../vizualizator (2).html" --output ../hackathon-output/live-replay
+python -m scooter_solver.live_demo --benchmark ../data/benchmarks_v2 --visualizer ../data/vizualizator.html --output ../hackathon-output/live-replay
 ```
 
-Open the URL printed in the terminal, usually [the local visualizer on port 8765](http://127.0.0.1:8765), and press **Play test day**. Leave the terminal running during the demo. If the port is occupied, stop the previous demo with `Ctrl+C` in its terminal or add `--port 8768` to the launch command. The default case is `edge_closure_detour`. To start with a different case, pass its JSON path as the positional argument. The local server works offline.
+Open the URL printed in the terminal, usually [the local visualizer on port 8765](http://127.0.0.1:8765). Leave the terminal running during the demo. If the port is occupied, add `--port 8768`. The default case is `edge_closure_detour`. The local server works offline.
 
-For a regular daytime case with more stops, pass `../benchmarks_v2/cases/easy_daytime_s100.json`. Its closure arrives at minute 2, the router replans at minute 7.09, and the verified run finishes at **14.92 km in 18.95 minutes**.
+1. Press **Play test day**. The first van picks up six scooters at A. At minute 1, watch the road between X and D turn into a red dashed line while the van continues toward X.
+2. The run pauses at the reroute on minute 2. Point out the original path `X → D` and the highlighted detour `X → C → D`. Select a previous event to review its map position and transfer details, then press **Return to live**.
+3. Use **Next event** to advance to the next dispatch event, or **Resume** to finish the run. The official evaluator verifies the actual roads traveled and the results show **4.9 km, 8 minutes, and zero scooter deficit**.
 
-The initial plan starts with the roads open. The simulator passes closures that occur during the run to the team router at the benchmark's scheduled times. In the default case, `X_D` and `D_X` close at minute 1 while van `v0` is on `A_X` with six scooters. It finishes that leg and, at minute 2, replaces `X_D` with `X_C` and `C_D`. On completion, the server verifies the roads actually traveled with the official evaluator and exports the run automatically. The expected result for this case is **4.9 km, 8 minutes, and zero scooter deficit**.
+Use **Pause** to stop between events. **Pause on reroute** is enabled at startup. **Map only** expands the map while keeping playback controls and results visible. Expand **Allocation, legend and route sheets** under the timeline for the per-van details.
+
+The initial plan starts with the roads open. The simulator announces closures to the team router at their scheduled times. A van already traveling on a road finishes that leg. The router replans from its next junction.
+
+For a regular daytime case with more stops, pass `../data/benchmarks_v2/cases/easy_daytime_s100.json` as the positional argument. Its closure arrives at minute 2, the router replans at minute 7.09, and the verified run finishes at **14.92 km in 18.95 minutes**.
 
 Add `--record` to run and export the same scenario from the terminal. The export contains `case.json` with the actual closures, `solution.json` with the roads traveled, `evaluation.json`, `live_trace.json`, and `reroutes.json`. To replay the recording, open the supplied visualizer file directly and load `case.json`, `solution.json`, and `reroutes.json` into the corresponding fields.
 
 ## Materials
 
-The benchmark (`benchmarks_v2`), course slides, supplied visualizer (`vizualizator (2).html` in the local workspace), and visualizer guide live outside the Git repository.
+The benchmark (`benchmarks_v2`), course slides, supplied visualizer (`vizualizator.html`), and visualizer guide live outside the Git repository.
 
 ## Documents
 
