@@ -1,4 +1,4 @@
-# The benchmark manifest records byte-level SHA-256 hashes of the shipped cases.
+# Preserve the organizer files' byte-level hashes if they are imported by Git tooling.
 data/benchmarks_v2/** -text
 data/vizualizator.html -text
 data/VIZUALIZATOR_GUIDE.md -text

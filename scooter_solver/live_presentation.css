@@ -173,6 +173,18 @@ body.live-demo {
   letter-spacing: -0.02em;
 }
 
+#live-traffic-period {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--live-border);
+  border-radius: 6px;
+  background: var(--live-panel);
+  color: var(--live-accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+
 #live-map-time {
   color: var(--live-muted);
   text-align: right;
@@ -272,6 +284,27 @@ body.live-demo {
 
 #live-metrics .lbl { color: var(--live-muted); }
 #live-metrics .sub { display: none; }
+
+#live-comparison {
+  flex: none;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--live-border);
+  border-radius: 10px;
+  background: var(--live-panel);
+  color: var(--live-text);
+}
+
+#live-map > #live-comparison { margin: 0 12px 12px; }
+#live-comparison h3 { margin-bottom: 4px; color: var(--live-text); }
+#live-comparison table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+#live-comparison :is(th, td) { padding: 3px 4px; text-align: right; }
+#live-comparison th:first-child { text-align: left; }
+#live-comparison thead th { color: var(--live-muted); font-weight: 650; }
+#live-comparison tbody tr { border-top: 1px solid var(--live-border); }
+#live-comparison [data-change="lower"] { color: var(--live-detour); }
+#live-comparison [data-change="higher"] { color: var(--live-closure); }
+#live-comparison p { margin-top: 5px; color: var(--live-muted); font-size: 11px; }
 
 .live-demo #sidebar {
   width: auto;

@@ -14,7 +14,7 @@ Deliver three pieces of evidence for the defense:
 
 ## 2. Supplied visualizer review
 
-**Decision.** Use the supplied visualizer bundled in `data/` for the live demo, offline replay, and route-sheet inspection. A local Python process sends its live state to that visualizer. Generate the benchmark comparison table from Python and use it in the slides.
+**Decision.** Use the supplied visualizer in the ignored `data/` directory for the live demo, offline replay, and route-sheet inspection. A local Python process sends its live state to that visualizer. Generate the benchmark comparison table from Python and use it in the slides.
 
 | Capability | Supplied visualizer | Plan |
 |---|---|---|
@@ -75,14 +75,14 @@ python3 data/benchmarks_v2/benchmark.py evaluate data/benchmarks_v2/cases/edge_c
 | **Simulation state** | Store current minute, station stock, active closures, and each van’s load, next stop and completed visits. For an in-flight van retain the edge and its entry and exit time. Keep actual traversal history and the current route suffix. |
 | **Controls** | Start with **Play test day**. The presentation view pauses at reroutes by default. **Resume** continues playback, **Next event** advances by one dispatch event, and the timeline lets the presenter inspect earlier events. Press **Replay test day** after completion to start a new run. The server binds to loopback. |
 | **Closure handling** | Hold case events outside the initial plan and apply their directed road IDs as the clock reaches each scheduled minute. Preserve visits and in-flight traversals. At the next junction, reroute the affected van to its pending stop. Report a blocked or deadline-infeasible route if the remaining plan cannot be completed. |
-| **Map and evidence** | The supplied map shows actual traversals and closures. The live event log names the previous and replacement paths and records closure and rerouting times. Show final distance and makespan from the official evaluator. |
-| **Export** | Serialize actual driven edges per stop into explicit `edge_ids` and serialize the observed closures into a copy of the demo case. Replay those files with official Python. Keep the event log as evidence of when the team router was called. |
+| **Map and evidence** | The map shows the traffic period, actual traversals, and closures. The live log records original and replacement paths. The final scorecard compares the verified team and greedy results under the same test-day conditions. |
+| **Export** | Serialize actual driven edges per stop into explicit `edge_ids` and record observed closures in a copy of the demo case. Save verifier output, the event log and a `comparison.json` with the greedy plan, scores, and full schedule. |
 
 ### Demo and regression checks
 
-1. Launch the default `edge_closure_detour` case and press **Play test day**. The team planner starts with future closures withheld. Show van `v0` picking up six scooters at A and its initial path via X to D.
-2. At minute 1 while the van travels A → X, the test driver announces the closure of X → D and D → X. The van retains its load and continues to X.
-3. Playback pauses at minute 2 as the team router replaces the remaining path with X → C → D. Compare both paths in the event detail and press **Resume**. Both vans deliver and empty their loads. The verified result is **4.9 km, 8 minutes, and zero remaining deficit**.
+1. Launch the default [Riverside District case](examples/riverside_district.json), point out **Evening traffic**, and press **Play test day**. At minute 2.5, the West–East crossing closes while `v0` is still on Depot → West.
+2. Playback pauses on the reroutes at West (minute 4), Central (28.7), and Market (34.4). The Market reroute follows the Market–Quay closure at minute 32.8. The event panel shows each original and replacement path.
+3. All 58 scooters reach their targets. The evaluator confirms **104.50 km, 65.3 minutes, and zero deficit**. Greedy covers **128.30 km in 96.3 minutes**, with zero deficit under the same conditions. The official `edge_closure_detour` benchmark control remains available as an explicit case and verifies at 4.9 km and 8 minutes.
 4. Test a closure exactly at a departure, a closure on the edge a van has already entered, an alternate event time and a case with no remaining path. Confirm completed pickups are never repeated, van load is conserved, and rejected paths are labeled.
 5. Keep a verified offline replay and a saved live trace for the defense backup. Label each as recorded evidence when presenting it.
 
@@ -99,30 +99,11 @@ Set the contracts and assign owners first. Run the controls and sample cases nex
 
 ## 6. Defense presentation
 
-| Slide | What to show | Target time |
-|---|---|---:|
-| 1. Problem and goal | Inventory imbalance, van constraints, and the two metrics. | 40 s |
-| 2. Responsibilities | Actual contributions for every member and any inactive members, as requested. | 30 s |
-| 3. Method | Surplus and deficit allocation, uniform-cost search for roads, timed feasibility and mileage improvement. | 80 s |
-| 4. Allocation and route sheet | One benchmark’s van assignments, stop actions, road segments and timestamps. | 50 s |
-| 5. Benchmark results | Completion by difficulty, paired km and makespan against the labeled greedy baseline, and what the results support. | 70 s |
-| 6. Live prototype | Press Play test day and explain the in-motion closure, reroute, and official verification. | 150 s |
-| 7. Pros, cons and future work | Separate slides for pros and cons and for future work. Discuss feasibility checks, heuristic limits and one next improvement. | 65 s |
-| 8. Source and credits | GitLab link and a slide identifying any extra functionality used from other teams. Credit the shared visualizer if it is used. | 25 s |
-
-The grading allocates 3% to the benchmark prototype demo, 2% to methodology and algorithms, and 2% to individual impact. Presentation quality, pros and cons, and future work are worth 1% each. Problem-related extra functionality can earn a 1% bonus.
-
-The suggested speaking time is **8 minutes 30 seconds**. The defense allows **at most 10 minutes plus 5 minutes of Q&A**. Prepare to explain why the fastest path can differ from the shortest path, how van capacity is checked, and what makes the replan live.
-
-- **December 2, 2026 at 19:00** — Submit the single team-allocation PDF in the Telegram chat.
-- **December 3, 2026 at 08:50** — One member submits `TeamName.PDF` to Moodle. Include the GitLab source link. Keep that repository private until the submission deadline, then make it public as instructed.
-- **December 3, 2026 from 11:00** — Defenses begin. Check queue and auditorium by 10:30. The prototype demo is mandatory and team members must attend in person unless formally excused.
-
-The algorithm choice, build sequence and slide timings above are implementation decisions. Use algorithms covered in Introduction to AI as the core of the defense and be prepared to explain each member’s contribution.
+The [timed defense plan](docs/presentation/plan.md) maps the 10-slide sequence to the official requirements, grading, and submission schedule. It reserves 8:30 of the allowed 10 minutes and includes live demo cues and Q&A prompts. The [editable slide draft](docs/presentation/slides.md) and [evidence pack](docs/presentation/evidence.md) contain the slide text, a fill-in team slide, route sheets, benchmark figures, and recorded demo screenshots.
 
 ## Source materials
 
-- `HackatonSlides.pdf`, slides 15 and 17–25 for submissions, grading, requirements and scope.
-- `benchmarks_v2.zip`, especially `manifest.json`, `benchmark.py`, `README.md`, `reference/` and the saved greedy results.
-- `uniform_rules_for_everyone.txt` for the proposed explicit-path comparison and limits of static closure checks.
-- `vizualizator.html` and `VIZUALIZATOR_GUIDE.md` for replay behavior and integration.
+- [Official slides](data/HackatonSlides.pdf), slides 15 and 17–25 for submissions, grading, requirements and scope.
+- [Benchmark v2](data/benchmarks_v2/), including `manifest.json`, `benchmark.py`, `README.md`, `reference/` and the saved greedy results.
+- [Common evaluation rules](data/uniform_rules_for_everyone.txt) for the proposed explicit-path comparison and limits of static closure checks.
+- [Supplied visualizer](data/vizualizator.html) and [guide](data/VIZUALIZATOR_GUIDE.md) for replay behavior and integration.

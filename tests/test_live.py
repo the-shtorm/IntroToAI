@@ -10,8 +10,9 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 
+from scooter_solver import BUNDLED_BENCHMARK
 from scooter_solver.live import Simulation
-from scooter_solver.live_demo import DemoDay, DemoHandler, DemoServer, main
+from scooter_solver.live_demo import DemoDay, DemoHandler, DemoServer, main, score_greedy
 
 
 def detour_case():
@@ -209,33 +210,63 @@ class DemoDayTests(unittest.TestCase):
 
 
 class DemoCliTests(unittest.TestCase):
-    def test_record_uses_bundled_case_and_creates_output_directory(self):
+    def test_baseline_plans_before_closures_and_scores_with_the_schedule(self):
+        case = detour_case()
+        plan = {"routes": []}
+
+        def greedy(open_case):
+            self.assertEqual(open_case, {**case, "events": []})
+            return plan
+
+        def evaluate(scheduled_case, solution):
+            self.assertEqual(scheduled_case, case)
+            self.assertIs(solution, plan)
+            return {"complete": False, "unmet_target": 12}
+
+        self.assertEqual(score_greedy(case, evaluate, greedy)["evaluation"],
+                         {"complete": False, "unmet_target": 12})
+
+    @unittest.skipUnless((BUNDLED_BENCHMARK / "benchmark.py").is_file(),
+                         "Local organizer benchmark files are required for the official replay")
+    def test_record_uses_local_case_and_creates_output_directory(self):
         with TemporaryDirectory() as directory:
             output = Path(directory) / "new-output"
             stdout = StringIO()
             with redirect_stdout(stdout):
                 self.assertEqual(main(["--record", "--output", str(output)]), 0)
-            self.assertEqual(json.loads(stdout.getvalue()),
-                             {"complete": True, "distance_km": 4.9, "makespan_minutes": 8, "unmet_target": 0})
+            result = json.loads(stdout.getvalue())
+            self.assertTrue(result["complete"])
+            self.assertEqual(result["unmet_target"], 0)
+            self.assertTrue(result["baseline"]["complete"])
+            comparison = json.loads((output / "comparison.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["baseline"]["distance_km"], comparison["baseline"]["evaluation"]["distance_km"])
             case = json.loads((output / "case.json").read_text(encoding="utf-8"))
-            self.assertEqual(case["id"], "edge_closure_detour")
+            self.assertEqual(case["id"], "riverside_district")
+            self.assertEqual(case["period"], "evening")
+            self.assertEqual(len(case["trucks"]), 4)
+            self.assertEqual(len(comparison["scheduled_closures"]), 2)
+            reroutes = json.loads((output / "reroutes.json").read_text(encoding="utf-8"))["reroutes"]
+            self.assertEqual(len(reroutes), 3)
+            self.assertTrue(all(event["new_edge_ids"] for event in reroutes))
 
     def test_record_rejects_an_output_that_would_overwrite_a_custom_input(self):
         with TemporaryDirectory() as directory:
-            case = Path(directory) / "solution.json"
-            case.write_text("{}", encoding="utf-8")
-            stderr = StringIO()
-            with redirect_stderr(stderr), self.assertRaises(SystemExit) as result:
-                main([str(case), "--record", "--output", directory])
-            self.assertEqual(result.exception.code, 1)
-            self.assertIn("separate from the input case", stderr.getvalue())
-            self.assertEqual(case.read_text(encoding="utf-8"), "{}")
+            for name in ("solution.json", "comparison.json"):
+                with self.subTest(name=name):
+                    case = Path(directory) / name
+                    case.write_text("{}", encoding="utf-8")
+                    stderr = StringIO()
+                    with redirect_stderr(stderr), self.assertRaises(SystemExit) as result:
+                        main([str(case), "--record", "--output", directory])
+                    self.assertEqual(result.exception.code, 1)
+                    self.assertIn("separate from the input case", stderr.getvalue())
+                    self.assertEqual(case.read_text(encoding="utf-8"), "{}")
 
 
 class DemoServerTests(unittest.TestCase):
     def setUp(self):
         handler = partial(DemoHandler, day=DemoDay(detour_case()), output=None,
-                          evaluate=None, page=b"Visualizer")
+                          evaluate=None, greedy=None, page=b"Visualizer")
         self.server = DemoServer(("127.0.0.1", 0), handler)
         self.addCleanup(self.server.server_close)
 

@@ -340,7 +340,7 @@ def _write_csv(path, rows):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("benchmark", type=Path, nargs="?", default=BUNDLED_BENCHMARK,
-                        help="benchmark v2 directory (default: bundled data/benchmarks_v2)")
+                        help="benchmark v2 directory (default: local data/benchmarks_v2)")
     parser.add_argument("--output", type=Path, default=Path("benchmark-output"),
                         help="directory for CSV, summary and case files (default: %(default)s)")
     parser.add_argument("--jobs", type=int, default=1, help="number of worker processes (default: %(default)s)")

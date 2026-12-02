@@ -29,6 +29,8 @@
   const returnToLive = make("button", "live-return", "Return to live");
 
   const mapStage = make("section", "live-map");
+  const trafficPeriod = make("p", "live-traffic-period");
+  const comparison = make("section", "live-comparison");
   const mapMode = element("btn-focus");
   const eventHistory = [];
   let latestFrame, currentEvent, reviewedEvent, selectedEvent, stock;
@@ -36,6 +38,7 @@
   let traceLength = 0, playbackMinute = 0;
   let playing = false, busy = false, failed = false;
   let animationId = 0, lastTick = null;
+  let comparedResult;
 
   previous.className = next.className = returnToLive.className = "secondary";
   pauseOnReroute.type = "checkbox";
@@ -93,9 +96,11 @@
 
     const mapHeader = make("header", "live-map-header");
     const mapTitle = make("h2", "live-map-title", "Dispatch map");
+    const mapHeading = make("div");
+    mapHeading.append(mapTitle, trafficPeriod);
     const mapTime = make("div", "live-map-time");
     mapTime.append(make("span", null, "Simulation time"), clock, " min");
-    mapHeader.append(mapTitle, mapTime);
+    mapHeader.append(mapHeading, mapTime);
     mapStage.setAttribute("aria-labelledby", mapTitle.id);
     const mapKey = make("ul", "live-map-key");
     for (const [kind, label] of [["closure", "Closed"], ["old", "Original path"], ["new", "Detour"]]) {
@@ -115,6 +120,9 @@
     element("m-makespan").nextElementSibling.textContent = "Last van finish";
     element("m-dist").nextElementSibling.textContent = "Distance";
     element("m-unmet").nextElementSibling.textContent = "Scooter deficit";
+    comparison.setAttribute("aria-labelledby", "live-comparison-title");
+    comparison.hidden = true;
+    metrics.append(comparison);
     workspace.append(metrics);
     workspace.setAttribute("role", "main");
 
@@ -143,11 +151,11 @@
       mapMode.textContent = mapOnly ? "Show events" : "Map only";
     };
     mapMode.onclick = toggleFocus;
-    bindMapViewControls(playback, sidebar, timelineBar);
+    bindMapViewControls(playback, sidebar, timelineBar, metrics);
     new ResizeObserver(() => { resizeCanvas(); draw(); }).observe(mapViewport);
   }
 
-  function bindMapViewControls(playback, sidebar, timelineBar) {
+  function bindMapViewControls(playback, sidebar, timelineBar, metrics) {
     const fit = element("vc-fit");
     const fullscreen = make("button", "vc-fullscreen");
     const expandedMap = make("dialog", "live-expanded-map");
@@ -174,12 +182,14 @@
       if (expanded && fullscreenPlayback.hidden) {
         fullscreenPlayback.append(status, play, previous, next, returnToLive);
         fullscreenPlayback.hidden = false;
+        mapStage.append(comparison);
       } else if (!expanded && !fullscreenPlayback.hidden) {
         const restoreFocus = fullscreenPlayback.contains(document.activeElement);
         fullscreenPlayback.hidden = true;
         sidebar.prepend(status);
         playback.prepend(play, previous, next);
         timelineBar.append(returnToLive);
+        metrics.append(comparison);
         if (restoreFocus) fullscreen.focus({ preventScroll: true });
       }
       fitMap();
@@ -317,7 +327,7 @@
     }
 
     const nodes = Object.values(NODES);
-    if (nodes.length <= 12) {
+    if (nodes.length <= 12 || (nodes.length <= 16 && canvas.clientWidth >= 700)) {
       ctx.font = "700 13px system-ui";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
@@ -454,6 +464,49 @@
     if (state.status !== "complete") element("m-makespan").textContent = "—";
   }
 
+  function showComparison(official) {
+    const baseline = official?.baseline;
+    comparison.hidden = !baseline || Boolean(reviewedEvent);
+    if (comparison.hidden || comparedResult === official) return;
+    comparedResult = official;
+
+    const title = make("h3", "live-comparison-title", "Team vs. greedy baseline");
+    const note = make("p", null, baseline.error ||
+      "Both runs use the same traffic period, closures, and deadline. Greedy uses evaluator routing.");
+    const table = make("table");
+    const header = table.createTHead().insertRow();
+    for (const label of ["Metric", "Team", "Greedy", "Team change"]) {
+      const cell = make("th", null, label);
+      cell.scope = "col";
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    function row(label, team, greedy, change, direction) {
+      const tr = body.insertRow();
+      const heading = make("th", null, label);
+      heading.scope = "row";
+      tr.append(heading, make("td", null, team), make("td", null, greedy));
+      const delta = make("td", null, change);
+      if (direction) delta.dataset.change = direction;
+      tr.append(delta);
+    }
+    row("Completion", "Verified", baseline.error ? "Unavailable" : baseline.complete ? "Complete" : "Incomplete", "—");
+    for (const [label, key, unit, decimals] of [
+      ["Distance", "distance_km", " km", 2],
+      ["Makespan", "makespan_minutes", " min", 2],
+      ["Scooter deficit", "unmet_target", "", 0],
+    ]) {
+      const delta = official[key] - baseline[key];
+      const direction = Math.abs(delta) < 1e-8 ? null : delta < 0 ? "lower" : "higher";
+      const change = !baseline.complete ? "—" : direction === null ? "Equal" :
+        `${delta < 0 ? "−" : "+"}${fmt(Math.abs(delta), decimals)}${unit}`;
+      row(label, `${fmt(official[key], decimals)}${unit}`,
+        baseline.error ? "—" : `${fmt(baseline[key], decimals)}${unit}`, change,
+        baseline.complete ? direction : null);
+    }
+    comparison.replaceChildren(title, table, note);
+  }
+
   function updateControls() {
     const state = latestFrame?.state.status;
     const canStep = Boolean(state && !playing && !busy);
@@ -478,6 +531,7 @@
       failed ? "Test day stopped. Restart to try again." : messages[state] ?? "Connecting to the simulator…";
     if (status.textContent !== message) status.textContent = message;
     if (latestFrame) updateMetricLabels(latestFrame);
+    showComparison(latestFrame?.official);
   }
 
   function stopPlayback() {
@@ -642,7 +696,9 @@
       const auto = new Option("Demo pace", Math.max(0.5, planMinutes / 24));
       pace.prepend(auto);
       auto.selected = true;
-      element("lbl-case").textContent = caseData.id;
+      element("lbl-case").textContent = caseData.title || caseData.id;
+      const period = caseData.period;
+      trafficPeriod.textContent = `${period[0].toUpperCase()}${period.slice(1)} traffic`;
       element("lbl-solution").textContent = "Team router · live";
       element("lbl-reroutes").textContent = "Live events";
       element("lbl-period").textContent = caseData.period;

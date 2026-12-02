@@ -1,4 +1,4 @@
-"""Play a v2 scooter dispatch case in the bundled browser visualizer."""
+"""Play a v2 scooter dispatch case in the supplied browser visualizer."""
 
 import argparse
 from collections import deque
@@ -19,9 +19,11 @@ from .routing import EPS
 
 BRIDGE = Path(__file__).with_name("play_test_day.js")
 STYLE = Path(__file__).with_name("live_presentation.css")
-DEFAULT_CASE = "edge_closure_detour.json"
+DEFAULT_DEMO_CASE = BUNDLED_DATA.parent / "examples" / "riverside_district.json"
+BENCHMARK_CONTROL_CASE = "edge_closure_detour.json"
 BUNDLED_VISUALIZER = BUNDLED_DATA / "vizualizator.html"
-REPLAY_FILENAMES = ("case.json", "solution.json", "evaluation.json", "live_trace.json", "reroutes.json")
+REPLAY_FILENAMES = ("case.json", "solution.json", "evaluation.json", "live_trace.json", "reroutes.json", "comparison.json")
+SCORE_FIELDS = ("complete", "distance_km", "makespan_minutes", "unmet_target")
 
 
 class DemoDay:
@@ -87,7 +89,19 @@ def default_visualizer(benchmark):
     return BUNDLED_VISUALIZER
 
 
-def export_run(sim, output, evaluate):
+def score_greedy(case, evaluate, greedy):
+    baseline = {"method": "greedy with evaluator routing"}
+    try:
+        # Both initial plans use the open network.
+        baseline["solution"] = greedy({**case, "events": []})
+        baseline["evaluation"] = evaluate(case, baseline["solution"])
+    except ValueError as error:
+        baseline["error"] = str(error)
+    return baseline
+
+
+def export_run(day, output, evaluate, greedy):
+    sim = day.sim
     case, solution = sim.replay()
     state = sim.snapshot()
     result = evaluate(case, solution)
@@ -98,11 +112,18 @@ def export_run(sim, output, evaluate):
     for route in result["routes"]:
         if route["traversals"] != sim.vans[route["truck_id"]].driven:
             raise ValueError("The live and official traversal histories differ.")
+    # Include any later closures that occur after the team finishes but could
+    # affect the baseline. The live replay separately retains observed events.
+    baseline = score_greedy({**case, "events": day.schedule}, evaluate, greedy)
+    team_summary = {key: result[key] for key in SCORE_FIELDS}
+    comparison = {"team": team_summary, "baseline": baseline, "scheduled_closures": day.schedule}
     output.mkdir(parents=True, exist_ok=True)
-    values = (case, solution, result, state["trace"], {"reroutes": state["reroutes"]})
+    values = (case, solution, result, state["trace"], {"reroutes": state["reroutes"]}, comparison)
     for filename, value in zip(REPLAY_FILENAMES, values, strict=True):
         (output / filename).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return {key: result[key] for key in ("complete", "distance_km", "makespan_minutes", "unmet_target")}
+    baseline_summary = ({key: baseline["evaluation"][key] for key in SCORE_FIELDS}
+                        if "evaluation" in baseline else {"error": baseline["error"]})
+    return {**team_summary, "baseline": baseline_summary}
 
 
 class DemoServer(ThreadingHTTPServer):
@@ -123,8 +144,8 @@ class DemoHandler(BaseHTTPRequestHandler):
     # Browsers may connect before they have a request to send.
     timeout = 5
 
-    def __init__(self, *args, day, output, evaluate, page, **kwargs):
-        self.day, self.output, self.evaluate, self.page = day, output, evaluate, page
+    def __init__(self, *args, day, output, evaluate, greedy, page, **kwargs):
+        self.day, self.output, self.evaluate, self.greedy, self.page = day, output, evaluate, greedy, page
         super().__init__(*args, **kwargs)
 
     def _send(self, status, content, mime):
@@ -176,7 +197,7 @@ class DemoHandler(BaseHTTPRequestHandler):
                 controls[self.path]()
                 frame = self.day.frame()
                 if frame["state"]["status"] == "complete" and "official" not in frame:
-                    self.day.official = export_run(self.day.sim, self.output, self.evaluate)
+                    self.day.official = export_run(self.day, self.output, self.evaluate, self.greedy)
                     frame["official"] = self.day.official
                 response = json.dumps(frame).encode()
         except ValueError as error:
@@ -189,11 +210,12 @@ class DemoHandler(BaseHTTPRequestHandler):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", type=Path, nargs="?", help=f"v2 case JSON (default: cases/{DEFAULT_CASE} in the benchmark)")
+    parser.add_argument("case", type=Path, nargs="?",
+                        help="v2 case JSON (default: examples/riverside_district.json for local data)")
     parser.add_argument("--benchmark", type=Path, default=BUNDLED_BENCHMARK,
-                        help="benchmark v2 directory (default: bundled data/benchmarks_v2)")
+                        help="benchmark v2 directory (default: local data/benchmarks_v2)")
     parser.add_argument("--visualizer", type=Path,
-                        help="visualizer HTML (default: beside the benchmark or bundled data/vizualizator.html)")
+                        help="visualizer HTML (default: beside the benchmark or local data/vizualizator.html)")
     parser.add_argument("--output", type=Path, default=Path("live-output"),
                         help="directory for verified replay files (default: %(default)s)")
     parser.add_argument("--port", type=int, default=8765,
@@ -205,7 +227,9 @@ def main(argv=None):
     try:
         output = args.output.resolve()
         benchmark = args.benchmark.resolve()
-        case_path = (args.case or benchmark / "cases" / DEFAULT_CASE).resolve()
+        default_case = (DEFAULT_DEMO_CASE if benchmark == BUNDLED_BENCHMARK.resolve()
+                        else benchmark / "cases" / BENCHMARK_CONTROL_CASE)
+        case_path = (args.case or default_case).resolve()
         if output.is_relative_to(benchmark):
             raise ValueError("Choose a replay output directory outside the benchmark inputs.")
         if any((output / name).resolve() == case_path for name in REPLAY_FILENAMES):
@@ -214,15 +238,15 @@ def main(argv=None):
         case = json.loads(case_path.read_text(encoding="utf-8"))
         official["validate_case"](case)
         day = DemoDay(case)
-        evaluate = official["evaluate"]
+        evaluate, greedy = official["evaluate"], official["greedy"]
         if args.record:
             day.start()
             while day.sim.next_arrival() < inf:
                 day.step()
-            print(json.dumps(export_run(day.sim, output, evaluate)))
+            print(json.dumps(export_run(day, output, evaluate, greedy)))
         else:
             visualizer = args.visualizer or default_visualizer(benchmark)
-            handler = partial(DemoHandler, day=day, output=output, evaluate=evaluate,
+            handler = partial(DemoHandler, day=day, output=output, evaluate=evaluate, greedy=greedy,
                               page=visualizer_page(visualizer))
             try:
                 server = DemoServer(("127.0.0.1", args.port), handler)

@@ -1,4 +1,8 @@
 __pycache__/
 *.py[cod]
+/data/
 /benchmark-output/
 /live-output/
+/hackathon-output/*
+!/hackathon-output/benchmark-summary.md
+!/hackathon-output/defense-notes.md
