@@ -167,3 +167,10 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Cause** — The supplied corner control looked like fullscreen but only called `resetView()`. Clicking it at the default zoom and position produced no visible change.
 - **Changes** — The live controls now offer **Fit** for centering the whole graph and a separate **Full screen** button. Fullscreen updates the canvas dimensions. When browser fullscreen is unavailable or denied, a viewport-sized dialog handles expansion and closes with Escape or the same button. The README documents both controls.
 - **Checks** — In Chromium, the Fit button restored zoom and pan. The corner button opened native fullscreen at 1440 × 900 and returned to the dashboard. The dialog filled the viewport when the browser denied fullscreen, and Escape closed it when the API was disabled. The live playback and export smoke checks, 40 project tests, and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.
+
+## 2026-12-02 — Playback controls on the fullscreen map
+
+- **Goal** — Start, pause, resume and step through a test day from the expanded map. Keep the resume action visible when the simulation pauses at a reroute.
+- **Starting point** — `interface_v2` at `c26263e`. Only the map and its view controls were in the fullscreen layer.
+- **Changes** — The active playback buttons and status move into a panel on the expanded map. Pausing highlights the panel, including the automatic reroute pause. Exiting fullscreen returns the same controls to the dashboard. The compact layout keeps the panel above the map legend.
+- **Checks** — Chromium verified start, automatic pause at minute 2, next event, resume through official verification, and exit from native fullscreen. A 390 px window verified the expanded-page fallback, manual pause, clear space above the legend, and Escape. All 40 project tests and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.

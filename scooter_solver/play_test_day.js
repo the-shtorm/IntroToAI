@@ -103,7 +103,6 @@
     }
     mapStage.append(mapHeader, canvas, element("viewctl"), mapKey);
     workspace.prepend(mapStage);
-    bindMapViewControls();
 
     const metrics = element("m-complete").closest(".card");
     metrics.id = "live-metrics";
@@ -140,14 +139,19 @@
       mapMode.textContent = mapOnly ? "Show events" : "Map only";
     };
     mapMode.onclick = toggleFocus;
+    bindMapViewControls(playback, sidebar);
     new ResizeObserver(() => { resizeCanvas(); draw(); }).observe(mapStage);
   }
 
-  function bindMapViewControls() {
+  function bindMapViewControls(playback, sidebar) {
     const fit = element("vc-fit");
     const fullscreen = make("button", "vc-fullscreen");
     const expandedMap = make("dialog", "live-expanded-map");
+    const fullscreenPlayback = make("section", "live-fullscreen-playback");
     expandedMap.setAttribute("aria-label", "Dispatch map in full screen");
+    fullscreenPlayback.setAttribute("aria-label", "Playback controls");
+    fullscreenPlayback.hidden = true;
+    mapStage.append(fullscreenPlayback);
     mapStage.after(expandedMap);
     fit.after(fullscreen);
 
@@ -162,6 +166,16 @@
       fullscreen.textContent = expanded ? "⤡" : "⤢";
       fullscreen.title = label;
       fullscreen.setAttribute("aria-label", label);
+      if (expanded && fullscreenPlayback.hidden) {
+        fullscreenPlayback.append(status, play, next);
+        fullscreenPlayback.hidden = false;
+      } else if (!expanded && !fullscreenPlayback.hidden) {
+        const restoreFocus = fullscreenPlayback.contains(document.activeElement);
+        fullscreenPlayback.hidden = true;
+        sidebar.prepend(status);
+        playback.prepend(play, next);
+        if (restoreFocus) fullscreen.focus({ preventScroll: true });
+      }
       fitMap();
     }
 
@@ -419,15 +433,18 @@
 
   function updateControls() {
     const state = latestFrame?.state.status;
+    const pausedAtReroute = currentEvent?.type === "reroute" &&
+      Math.abs(currentEvent.at_minute - playbackMinute) <= 1e-9;
     play.disabled = !state || (busy && !playing);
     next.disabled = !state || playing || busy || failed || state === "complete" || state === "incomplete";
     returnToLive.hidden = !reviewedEvent;
-    status.dataset.mode = reviewedEvent ? "review" : failed ? "incomplete" : playing ? "playing" : state ?? "loading";
+    status.dataset.mode = reviewedEvent ? "review" : failed ? "incomplete" : playing ? "playing" :
+      state === "running" ? "paused" : state ?? "loading";
     play.textContent = playing ? "Pause" : failed ? "Restart test day" : state === "running" ? "Resume" :
       state === "ready" || !state ? "Play test day" : "Replay test day";
     const messages = {
       ready: "Ready to start.",
-      running: playing ? "Simulation running." : currentEvent?.type === "reroute" ? "Paused at reroute." : "Simulation paused.",
+      running: playing ? "Simulation running." : pausedAtReroute ? "Paused at reroute." : "Simulation paused.",
       complete: latestFrame?.official ? "Official evaluator verified the run and saved the replay." : "Run complete.",
       incomplete: "Run incomplete. See the dispatch events.",
     };
