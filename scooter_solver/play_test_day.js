@@ -103,6 +103,7 @@
     }
     mapStage.append(mapHeader, canvas, element("viewctl"), mapKey);
     workspace.prepend(mapStage);
+    bindMapViewControls();
 
     const metrics = element("m-complete").closest(".card");
     metrics.id = "live-metrics";
@@ -140,6 +141,63 @@
     };
     mapMode.onclick = toggleFocus;
     new ResizeObserver(() => { resizeCanvas(); draw(); }).observe(mapStage);
+  }
+
+  function bindMapViewControls() {
+    const fit = element("vc-fit");
+    const fullscreen = make("button", "vc-fullscreen");
+    const expandedMap = make("dialog", "live-expanded-map");
+    expandedMap.setAttribute("aria-label", "Dispatch map in full screen");
+    mapStage.after(expandedMap);
+    fit.after(fullscreen);
+
+    function fitMap() {
+      resizeCanvas();
+      resetView();
+    }
+
+    function updateFullscreen() {
+      const expanded = document.fullscreenElement === mapStage || expandedMap.open;
+      const label = expanded ? "Exit full screen" : "Full screen";
+      fullscreen.textContent = expanded ? "⤡" : "⤢";
+      fullscreen.title = label;
+      fullscreen.setAttribute("aria-label", label);
+      fitMap();
+    }
+
+    fit.textContent = "Fit";
+    fit.title = "Fit all roads in view";
+    fit.setAttribute("aria-label", "Fit all roads in view");
+    fit.onclick = fitMap;
+    fullscreen.onclick = async () => {
+      if (expandedMap.open) {
+        expandedMap.close();
+        return;
+      }
+      if (document.fullscreenElement === mapStage) {
+        await document.exitFullscreen();
+        return;
+      }
+      if (document.fullscreenEnabled) {
+        try {
+          await mapStage.requestFullscreen();
+          return;
+        } catch {
+          // A browser or embed can block fullscreen. Expand within the page.
+        }
+      }
+      expandedMap.append(mapStage);
+      expandedMap.showModal();
+      updateFullscreen();
+      fullscreen.focus({ preventScroll: true });
+    };
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    expandedMap.addEventListener("close", () => {
+      expandedMap.before(mapStage);
+      updateFullscreen();
+      fullscreen.focus({ preventScroll: true });
+    });
+    updateFullscreen();
   }
 
   async function request(url, method = "GET") {

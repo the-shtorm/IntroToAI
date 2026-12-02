@@ -160,3 +160,10 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Clean checkout verification** — Cloned the branch with `core.autocrlf=true` into a temporary directory. The bundled evaluator, cases, saved baselines and visualizer matched the supplied bytes. `python3 -m scooter_solver.benchmark_suite` created its output automatically, scored 2,000 method runs, verified 1,000 case hashes, 1,000 greedy replays and all nine controls. Both methods completed 1,000 of 1,000 cases.
 - **Demo verification** — Ran `python3 -m scooter_solver.live_demo` in Chromium with the bundled HTML, and `--record` with the default output. Two JSON files in an external directory recorded successfully with separate outputs. The example detour returned 3.8 km in 8 minutes. The variant without a closure returned 3.0 km in 4 minutes. Both reached zero deficit. All 40 project tests and 12 official evaluator tests passed.
 - **Status** — Implementation and clean-checkout verification complete.
+
+## 2026-12-02 — Map fit and fullscreen controls
+
+- **Goal** — Make the corner control open a fullscreen map and keep a separate way to fit the graph after panning or zooming.
+- **Cause** — The supplied corner control looked like fullscreen but only called `resetView()`. Clicking it at the default zoom and position produced no visible change.
+- **Changes** — The live controls now offer **Fit** for centering the whole graph and a separate **Full screen** button. Fullscreen updates the canvas dimensions. When browser fullscreen is unavailable or denied, a viewport-sized dialog handles expansion and closes with Escape or the same button. The README documents both controls.
+- **Checks** — In Chromium, the Fit button restored zoom and pan. The corner button opened native fullscreen at 1440 × 900 and returned to the dashboard. The dialog filled the viewport when the browser denied fullscreen, and Escape closed it when the API was disabled. The live playback and export smoke checks, 40 project tests, and 12 official evaluator tests passed. `node --check scooter_solver/play_test_day.js` and `git diff --check` passed.
