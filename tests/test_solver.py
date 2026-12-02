@@ -82,7 +82,7 @@ class RoutingTests(unittest.TestCase):
 class SolverTests(unittest.TestCase):
     def test_single_transfer_uses_start_and_station_ids(self):
         case = parse_case(transfer_case())
-        solution = solve(case)
+        solution = solve(case, improve_budget=0)
         self.assertEqual(solution, {"routes": [{"truck_id": "van", "stops": [
             {"station_id": "donor", "pickup": 3, "edge_ids": ["sa"]},
             {"station_id": "receiver", "drop": 3, "edge_ids": ["ab"]},
@@ -91,7 +91,7 @@ class SolverTests(unittest.TestCase):
 
     def test_capacity_splits_trips_from_actual_previous_stop(self):
         case = parse_case(transfer_case(7))
-        solution = solve(case)
+        solution = solve(case, improve_budget=0)
         stops = solution["routes"][0]["stops"]
         self.assertEqual([stop["pickup"] for stop in stops[::2]], [3, 3, 1])
         self.assertEqual([stop["edge_ids"] for stop in stops[::2]], [["sa"], ["ba"], ["ba"]])
@@ -100,7 +100,7 @@ class SolverTests(unittest.TestCase):
     def test_same_node_stops_and_residual_surplus(self):
         case = parse_case(make_case([], [station("a", "A", 5, 1), station("b", "A", 0, 3)],
                                     [truck("van", "A")]))
-        solution = solve(case)
+        solution = solve(case, improve_budget=0)
         stops = solution["routes"][0]["stops"]
         self.assertEqual(stops, [{"station_id": "a", "pickup": 3, "edge_ids": []},
                                  {"station_id": "b", "drop": 3, "edge_ids": []}])
@@ -131,7 +131,7 @@ class SolverTests(unittest.TestCase):
              station("x", "X", 0, 1), station("y", "Y", 0, 1)],
             [truck("van-a", "A"), truck("van-b", "B")],
         ))
-        solution = solve(case)
+        solution = solve(case, improve_budget=0)
         self.assertEqual([route["stops"][-1]["station_id"] for route in solution["routes"]], ["y", "x"])
         self.assertEqual(validate_solution(case, solution), Metrics(2, 3))
 
@@ -140,6 +140,64 @@ class SolverTests(unittest.TestCase):
         data["trucks"][0]["initial_load"] = 1
         with self.assertRaisesRegex(CaseError, "initially empty"):
             parse_case(data)
+
+
+class ImprovementTests(unittest.TestCase):
+    def test_shorter_path_and_same_budget_are_deterministic(self):
+        data = transfer_case()
+        data["edges"].append(road("short", "A", "B", 3, .25))
+        case = parse_case(data)
+        baseline = solve(case, improve_budget=0)
+        improved = solve(case, improve_budget=12)
+        self.assertEqual(json.dumps(improved), json.dumps(solve(case, improve_budget=12)))
+        self.assertEqual(validate_solution(case, baseline), Metrics(2, 2))
+        self.assertEqual(validate_solution(case, improved), Metrics(1.25, 4))
+        self.assertEqual(improved["routes"][0]["stops"][-1]["edge_ids"], ["short"])
+
+    def test_shorter_pickup_retimes_drop_and_preserves_a_complete_incumbent(self):
+        data = transfer_case()
+        data["edges"].append(road("short", "S", "A", 3, .25))
+        data["events"] = [{"at_minute": 3, "edge_ids": ["ab"]}]
+        case = parse_case(data)
+        self.assertEqual(solve(case, improve_budget=12), solve(case, improve_budget=0))
+
+    def test_shorter_delivery_retimes_the_next_transfer_and_checks_deadline(self):
+        data = transfer_case(quantity=6)
+        data["edges"].append(road("short", "A", "B", 3, .25))
+        data["deadline_minutes"] = 5
+        case = parse_case(data)
+        self.assertEqual(solve(case, improve_budget=12), solve(case, improve_budget=0))
+        data["deadline_minutes"] = 9
+        case = parse_case(data)
+        changed = solve(case, improve_budget=12)
+        self.assertEqual(validate_solution(case, changed), Metrics(2.5, 8))
+
+    def test_transfer_exchange_lowers_mileage(self):
+        case = parse_case(make_case(
+            [road("pa", "P", "A", 1, 5), road("qa", "Q", "A", 3, 1),
+             road("pb", "P", "B", 3, 1), road("qb", "Q", "B", 1, 5),
+             road("ad", "A", "D"), road("bd", "B", "D")],
+            [station("a", "A", 1, 0), station("b", "B", 1, 0), station("d", "D", 0, 2)],
+            [truck("p", "P"), truck("q", "Q")],
+        ))
+        self.assertEqual(validate_solution(case, solve(case, improve_budget=0)), Metrics(12, 2))
+        self.assertEqual(validate_solution(case, solve(case, improve_budget=12)), Metrics(4, 4))
+
+    def test_equal_mileage_prefers_lower_makespan(self):
+        case = parse_case(make_case(
+            [road("sa", "S", "A"), road("sb", "S", "B", 2),
+             road("ax", "A", "X"), road("by", "B", "Y"),
+             road("xb", "X", "B", 10), road("ya", "Y", "A")],
+            [station("a", "A", 1, 0), station("b", "B", 1, 0),
+             station("x", "X", 0, 1), station("y", "Y", 0, 1)],
+            [truck("van", "S")],
+        ))
+        self.assertEqual(validate_solution(case, solve(case, improve_budget=0)), Metrics(4, 13))
+        self.assertEqual(validate_solution(case, solve(case, improve_budget=12)), Metrics(4, 5))
+
+    def test_negative_budget_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "nonnegative integer"):
+            solve(parse_case(transfer_case()), improve_budget=-1)
 
 
 class ReplayTests(unittest.TestCase):

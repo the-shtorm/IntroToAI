@@ -7,7 +7,7 @@ import sys
 from tempfile import NamedTemporaryFile
 
 from .model import CaseError, parse_case
-from .planner import SearchFailed, StockShortage, solve
+from .planner import DEFAULT_IMPROVE_BUDGET, SearchFailed, StockShortage, solve
 
 
 def _write_solution(output: Path, solution: dict) -> None:
@@ -31,7 +31,13 @@ def main(argv=None) -> int:
     command = commands.add_parser("solve", help="build a complete solution for one case")
     command.add_argument("case", type=Path)
     command.add_argument("--output", type=Path, required=True)
+    command.add_argument(
+        "--improve-budget", type=int, default=DEFAULT_IMPROVE_BUDGET,
+        help="maximum distance-improvement attempts (default: %(default)s, 0 for greedy only)",
+    )
     args = parser.parse_args(argv)
+    if args.improve_budget < 0:
+        parser.error("--improve-budget must be nonnegative")
 
     try:
         if args.case.resolve() == args.output.resolve():
@@ -42,7 +48,7 @@ def main(argv=None) -> int:
         return 2
 
     try:
-        solution = solve(case)
+        solution = solve(case, improve_budget=args.improve_budget)
     except StockShortage as error:
         print(f"Insufficient stock: {error}", file=sys.stderr)
         return 3

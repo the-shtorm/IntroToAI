@@ -60,29 +60,42 @@ class Router:
             raise ValueError("start and goal must be known graph nodes")
         return self._search(start_node, depart_minute, closure_state, goal_node).path_to(goal_node)
 
+    def distance_candidate(
+        self, start: str, goal: str, minute: float, closures: ClosureState
+    ) -> Path | None:
+        """Try a short path, keeping only one distance label per node."""
+        return self._search(start, minute, closures, goal, by_distance=True).path_to(goal)
+
     def paths_from(self, start: str, minute: float, closures: ClosureState) -> SearchTree:
         """Reuse one earliest-arrival search for several destinations."""
         return self._search(start, minute, closures)
 
     def _search(
-        self, start: str, minute: float, closures: ClosureState, goal: str | None = None
+        self, start: str, minute: float, closures: ClosureState, goal: str | None = None,
+        *, by_distance: bool = False,
     ) -> SearchTree:
-        # Roads only close, so an earlier label can always follow a later label's suffix.
-        queue = [(minute, 0.0, start)]
-        costs = {start: (minute, 0.0)}
+        # With permanent closures, earlier arrivals dominate for fastest-path search.
+        # A shorter prefix can arrive later, so distance search only proposes a candidate.
+        initial = (0.0, minute) if by_distance else (minute, 0.0)
+        queue = [(*initial, start)]
+        costs = {start: initial}
         parents = {}
         while queue:
-            arrival, km, node = heappop(queue)
-            if (arrival, km) != costs[node]:
+            first, second, node = heappop(queue)
+            if (first, second) != costs[node]:
                 continue
             if node == goal:
                 break
+            arrival, km = (second, first) if by_distance else (first, second)
             for edge in self.outgoing.get(node, ()):
                 if not is_open(edge.id, arrival, closures):
                     continue
-                candidate = (arrival + edge.minutes, km + edge.km)
+                next_arrival, next_km = arrival + edge.minutes, km + edge.km
+                candidate = (next_km, next_arrival) if by_distance else (next_arrival, next_km)
                 if candidate < costs.get(edge.target, (inf, inf)):
                     costs[edge.target] = candidate
                     parents[edge.target] = edge
                     heappush(queue, (*candidate, edge.target))
+        if by_distance:
+            costs = {node: (arrival, km) for node, (km, arrival) in costs.items()}
         return SearchTree(start, costs, parents)
