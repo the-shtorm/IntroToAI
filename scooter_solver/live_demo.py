@@ -17,6 +17,7 @@ from .routing import EPS
 
 
 BRIDGE = Path(__file__).with_name("play_test_day.js")
+STYLE = Path(__file__).with_name("live_presentation.css")
 DEFAULT_CASE = "edge_closure_detour.json"
 DEFAULT_VISUALIZER = "vizualizator (2).html"
 
@@ -26,10 +27,12 @@ class DemoDay:
         self.sim = Simulation(case_data)
         self.schedule = sorted(case_data["events"], key=lambda event: event["at_minute"])
         self.pending = deque(self.schedule)
+        self.official = None
 
     def start(self):
         self.sim.reset()
         self.pending = deque(self.schedule)
+        self.official = None
         initial = []
         while self.pending and self.pending[0]["at_minute"] <= EPS:
             initial.append(self.pending.popleft())
@@ -58,15 +61,19 @@ class DemoDay:
         state = self.sim.snapshot()
         next_minute = state["next_minute"]
         event = self._next_closure(next_minute if next_minute is not None else inf)
-        return {"state": state, "events": self.sim.events,
-                "next_minute": event["at_minute"] if event is not None else next_minute}
+        frame = {"state": state, "events": self.sim.events,
+                 "next_minute": event["at_minute"] if event is not None else next_minute}
+        if self.official is not None:
+            frame["official"] = self.official
+        return frame
 
 
 def visualizer_page(path):
     source = path.read_text(encoding="utf-8-sig")
     prefix, end, suffix = source.rpartition("</body>")
-    if not end or 'id="btn-play"' not in prefix:
+    if not end or "</head>" not in prefix or 'id="btn-play"' not in prefix:
         raise ValueError("Choose the supplied vizualizator HTML file.")
+    prefix = prefix.replace("</head>", '<link rel="stylesheet" href="/live-presentation.css">\n</head>', 1)
     return (prefix + '<script src="/play-test-day.js"></script>\n' + end + suffix).encode()
 
 
@@ -136,6 +143,8 @@ class DemoHandler(BaseHTTPRequestHandler):
             self._send(200, self.page, "text/html")
         elif self.path == "/play-test-day.js":
             self._send(200, BRIDGE.read_bytes(), "text/javascript")
+        elif self.path == "/live-presentation.css":
+            self._send(200, STYLE.read_bytes(), "text/css")
         elif self.path == "/api/session":
             with self.server.state_lock:
                 session = json.dumps({"case": self.day.sim.case_data, "plan": self.day.sim.initial_plan,
@@ -157,8 +166,9 @@ class DemoHandler(BaseHTTPRequestHandler):
             with self.server.state_lock:
                 controls[self.path]()
                 frame = self.day.frame()
-                if frame["state"]["status"] == "complete":
-                    frame["official"] = export_run(self.day.sim, self.output, self.evaluate)
+                if frame["state"]["status"] == "complete" and "official" not in frame:
+                    self.day.official = export_run(self.day.sim, self.output, self.evaluate)
+                    frame["official"] = self.day.official
                 response = json.dumps(frame).encode()
         except ValueError as error:
             self._json({"error": str(error)}, 400)

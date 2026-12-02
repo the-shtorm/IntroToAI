@@ -9,6 +9,8 @@
   const inputCard = element("err-box").parentElement;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const eventTypes = new Set(["closure", "reroute", "visit", "blocked"]);
+  const mapColors = { closure: "#fb7185", original: "#a9b8cb", detour: "#5eead4", visit: "#fbbf83" };
+  const animationDuration = 240;
 
   function make(tag, id, text) {
     const node = document.createElement(tag);
@@ -25,7 +27,10 @@
   const detail = make("div", "live-event-detail");
   const returnToLive = make("button", "live-return", "Return to live");
 
+  const mapStage = make("section", "live-map");
+  const mapMode = element("btn-focus");
   let latestFrame, currentEvent, reviewedEvent, selectedEvent, stock;
+  let mapEffect;
   let traceLength = 0, playbackMinute = 0;
   let playing = false, busy = false, failed = false;
   let animationId = 0, lastTick = null;
@@ -34,14 +39,10 @@
   pauseOnReroute.type = "checkbox";
   pauseOnReroute.checked = true;
   pauseLabel.append(pauseOnReroute, " Pause on reroute");
-  play.after(next, pauseLabel);
-  inputCard.querySelector("h3").textContent = "Live test day";
-  inputCard.querySelectorAll(".file-row").forEach(row => { row.style.display = "none"; });
   status.setAttribute("role", "status");
-  events.setAttribute("aria-label", "Simulation events");
   detail.setAttribute("aria-live", "polite");
-  inputCard.append(status, events, detail, returnToLive);
-  element("btn-reset").hidden = element("btn-reset").disabled = true;
+  element("btn-reset").disabled = true;
+  mountPresentation();
   // The standalone tool treats map clicks as edits to a recorded scenario.
   canvas.addEventListener("click", event => event.stopImmediatePropagation(), true);
   // Let focused controls handle Space, including the checkbox and event buttons.
@@ -50,6 +51,96 @@
         event.target.closest("button, input, select, summary")) event.stopPropagation();
   }, true);
   updateControls();
+
+  const drawBase = drawInner;
+  const noClosures = [];
+  drawInner = () => {
+    // Let the live overlay own closure styling so the supplied renderer's
+    // continuous pulse does not compete with the dispatch event.
+    const announced = effectiveEvents;
+    effectiveEvents = noClosures;
+    try {
+      drawBase();
+    } finally {
+      effectiveEvents = announced;
+    }
+    drawDispatchLayers();
+  };
+
+  function mountPresentation() {
+    const workspace = element("canvas-wrap");
+    const topbar = element("topbar");
+    const sidebar = element("sidebar");
+    const title = make("h1", null, "Scooter dispatch");
+    const brand = make("div", "live-brand");
+    const playback = make("div", "live-controls");
+    const hiddenControls = make("div");
+    const caseLabel = element("lbl-case");
+    hiddenControls.hidden = true;
+    hiddenControls.append(...topbar.children);
+    const speed = make("label", "live-speed", "Speed");
+    speed.append(pace);
+    brand.append(title, caseLabel);
+    mapMode.textContent = "Map only";
+    mapMode.title = "Toggle map-only view (H)";
+    mapMode.setAttribute("aria-controls", "sidebar");
+    mapMode.setAttribute("aria-pressed", "false");
+    playback.append(play, next, pauseLabel, speed, mapMode);
+    topbar.replaceChildren(brand, playback, hiddenControls);
+    workspace.before(topbar);
+
+    const mapHeader = make("header", "live-map-header");
+    const mapTitle = make("h2", "live-map-title", "Dispatch map");
+    const mapTime = make("div", "live-map-time");
+    mapTime.append(make("span", null, "Simulation time"), clock, " min");
+    mapHeader.append(mapTitle, mapTime);
+    mapStage.setAttribute("aria-labelledby", mapTitle.id);
+    const mapKey = make("ul", "live-map-key");
+    for (const [kind, label] of [["closure", "Closed"], ["old", "Original path"], ["new", "Detour"]]) {
+      const item = make("li", null, label);
+      item.dataset.kind = kind;
+      mapKey.append(item);
+    }
+    mapStage.append(mapHeader, canvas, element("viewctl"), mapKey);
+    workspace.prepend(mapStage);
+
+    const metrics = element("m-complete").closest(".card");
+    metrics.id = "live-metrics";
+    metrics.querySelector("h3").textContent = "Run results";
+    element("m-complete").nextElementSibling.textContent = "Completion";
+    element("m-makespan").nextElementSibling.textContent = "Last van finish";
+    element("m-dist").nextElementSibling.textContent = "Distance";
+    element("m-unmet").nextElementSibling.textContent = "Scooter deficit";
+    workspace.append(metrics);
+    workspace.setAttribute("role", "main");
+
+    const technical = make("details", "live-technical");
+    technical.append(make("summary", null, "Allocation, legend and route sheets"));
+    for (const card of [...sidebar.children]) {
+      if (card !== inputCard) technical.append(card);
+    }
+    const timelineHeading = make("h2", "live-timeline-title", "Event timeline");
+    const timelineBar = make("div", "live-timeline-bar");
+    timelineBar.append(timelineHeading, returnToLive);
+    const empty = make("p", "live-empty", "Events appear as the simulation advances.");
+    sidebar.replaceChildren(status, element("err-box"), detail, timelineBar, events, empty, technical);
+    sidebar.setAttribute("role", "complementary");
+    sidebar.setAttribute("aria-label", "Simulation events and route details");
+    events.setAttribute("aria-labelledby", timelineHeading.id);
+
+    document.documentElement.lang = "en";
+    document.title = "Scooter dispatch";
+    document.body.classList.add("live-demo");
+    themeMode = "dark";
+    toggleFocus = () => {
+      const mapOnly = document.body.classList.toggle("live-map-only");
+      sidebar.hidden = mapOnly;
+      mapMode.setAttribute("aria-pressed", String(mapOnly));
+      mapMode.textContent = mapOnly ? "Show events" : "Map only";
+    };
+    mapMode.onclick = toggleFocus;
+    new ResizeObserver(() => { resizeCanvas(); draw(); }).observe(mapStage);
+  }
 
   async function request(url, method = "GET") {
     const response = await fetch(url, { method, headers: { "Content-Type": "application/json" } });
@@ -67,6 +158,91 @@
     if (!ids?.length) return "No open path";
     const edges = ids.map(id => EDGES[id]);
     return [edges[0].from, ...edges.map(edge => edge.to)].join(" → ");
+  }
+
+  function drawPath(ids, toPx, color, width, dash = [], progress = 1) {
+    if (!ids?.length || progress <= 0) return;
+    const segments = ids.map(id => {
+      const { from, to } = EDGES[id];
+      const a = toPx(NODES[from].x_km, NODES[from].y_km);
+      const b = toPx(NODES[to].x_km, NODES[to].y_km);
+      return { a, b, length: Math.hypot(b.x - a.x, b.y - a.y) };
+    });
+    let remaining = segments.reduce((total, segment) => total + segment.length, 0) * progress;
+    ctx.beginPath();
+    for (const { a, b, length } of segments) {
+      if (remaining <= 0) break;
+      if (!length) continue;
+      const fraction = Math.min(1, remaining / length);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction);
+      remaining -= length;
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+  }
+
+  function drawDispatchLayers() {
+    if (!latestFrame) return;
+    const { toPx } = getTransform();
+    const event = selectedEvent;
+    const closed = closedAt(simTime);
+    const closedPairs = closed.size ? ROADPAIRS.flatMap(pair => {
+      const id = pair.ids.find(edge => closed.has(edge));
+      return id ? [id] : [];
+    }) : [];
+    const progress = mapEffect && mapEffect.event === event && !reducedMotion.matches
+      ? Math.min(1, (performance.now() - mapEffect.start) / animationDuration) : 1;
+    const radius = baseRadius() * view.scale;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.globalCompositeOperation = "destination-over";
+    if (event?.type === "reroute") {
+      drawPath(event.new_edge_ids, toPx, mapColors.detour, 8, [], progress);
+    }
+    drawPath(closedPairs, toPx, mapColors.closure, 6, [8, 6]);
+    if (event?.type === "closure" && progress < 1) {
+      ctx.globalAlpha = 0.6 * (1 - progress);
+      drawPath(event.edge_ids, toPx, mapColors.closure, 14);
+      ctx.globalAlpha = 1;
+    }
+    if (event?.type === "reroute") {
+      ctx.globalAlpha = 1 - 0.55 * progress;
+      drawPath(event.old_edge_ids, toPx, mapColors.original, 4, [3, 5]);
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalCompositeOperation = "source-over";
+
+    if (event?.type === "visit") {
+      const node = NODES[simResult.stations[event.station_id].node_id];
+      const point = toPx(node.x_km, node.y_km);
+      const vanWidth = Math.max(48 * view.scale, radius * 4.5);
+      ctx.strokeStyle = mapColors.visit;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, vanWidth * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const nodes = Object.values(NODES);
+    if (nodes.length <= 12) {
+      ctx.font = "700 13px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#0e1928";
+      ctx.fillStyle = "#dbe6f5";
+      for (const node of nodes) {
+        const point = toPx(node.x_km, node.y_km);
+        const labelY = point.y - Math.max(radius + 14, 33 * view.scale);
+        ctx.strokeText(node.id, point.x, labelY);
+        ctx.fillText(node.id, point.x, labelY);
+      }
+    }
+    ctx.restore();
   }
 
   function eventTitle(event) {
@@ -100,16 +276,20 @@
     selectedEvent?.button.removeAttribute("aria-current");
     selectedEvent = reviewedEvent ?? currentEvent;
     selectedEvent?.button.setAttribute("aria-current", "true");
+    detail.dataset.kind = selectedEvent?.type ?? "ready";
     if (!selectedEvent) {
-      detail.replaceChildren(make("p", null, "Start the test day to see dispatch events."));
+      detail.replaceChildren(make("h3", null, "Ready to dispatch"),
+        make("p", null, "Play the test day or advance one event at a time."));
       return;
     }
-    const heading = make("h3", null, `${fmt(selectedEvent.at_minute, 2)} min · ${eventTitle(selectedEvent)}`);
+    const time = make("p", null, `${fmt(selectedEvent.at_minute, 2)} min`);
+    time.className = "live-event-minute";
+    const heading = make("h3", null, eventTitle(selectedEvent));
     const facts = make("dl");
     for (const [label, value] of eventFacts(selectedEvent)) {
       facts.append(make("dt", null, label), make("dd", null, value));
     }
-    detail.replaceChildren(heading, facts);
+    detail.replaceChildren(time, heading, facts);
   }
 
   function appendEvents(trace) {
@@ -122,8 +302,11 @@
         event.stockAfter = stock[event.station_id] += event.drop - event.pickup;
       }
       const row = make("li");
-      event.button = make("button", null, `${fmt(event.at_minute, 2)} min · ${eventTitle(event)}`);
+      event.button = make("button");
       event.button.className = "secondary";
+      event.button.dataset.kind = event.type;
+      event.button.append(make("span", null, `${fmt(event.at_minute, 2)} min`),
+        make("strong", null, eventTitle(event)));
       event.button.addEventListener("click", () => inspectEvent(event));
       row.append(event.button);
       events.append(row);
@@ -163,18 +346,17 @@
     simTime = prevSimTime = minute;
     buildTimelines();
     updateUI();
-    updateMetricLabels(frame);
   }
 
   function updateMetricLabels(frame) {
     const { state } = frame;
-    element("m-makespan-sub").textContent = frame.official ? "Verified by the official evaluator" : "Last completed arrival";
-    if (state.status === "ready" || state.status === "running") {
-      const label = element("m-complete");
-      label.textContent = state.status === "ready" ? "Ready" : "Running";
-      label.style.color = "var(--text)";
-      element("m-complete-sub").textContent = "Official verification at the end";
-    }
+    const label = element("m-complete");
+    label.textContent = {
+      ready: "Ready", running: playing ? "Running" : "Paused",
+      complete: frame.official ? "Verified" : "Complete", incomplete: "Incomplete",
+    }[state.status];
+    if (state.status !== "complete" && state.status !== "incomplete") label.style.color = "var(--text)";
+    if (state.status !== "complete") element("m-makespan").textContent = "—";
   }
 
   function updateControls() {
@@ -182,6 +364,7 @@
     play.disabled = !state || (busy && !playing);
     next.disabled = !state || playing || busy || failed || state === "complete" || state === "incomplete";
     returnToLive.hidden = !reviewedEvent;
+    status.dataset.mode = reviewedEvent ? "review" : failed ? "incomplete" : playing ? "playing" : state ?? "loading";
     play.textContent = playing ? "Pause" : failed ? "Restart test day" : state === "running" ? "Resume" :
       state === "ready" || !state ? "Play test day" : "Replay test day";
     const messages = {
@@ -190,8 +373,10 @@
       complete: latestFrame?.official ? "Official evaluator verified the run and saved the replay." : "Run complete.",
       incomplete: "Run incomplete. See the dispatch events.",
     };
-    status.textContent = reviewedEvent ? `Reviewing minute ${fmt(reviewedEvent.at_minute, 2)}.` :
+    const message = reviewedEvent ? `Reviewing minute ${fmt(reviewedEvent.at_minute, 2)}.` :
       failed ? "Test day stopped. Restart to try again." : messages[state] ?? "Connecting to the simulator…";
+    if (status.textContent !== message) status.textContent = message;
+    if (latestFrame) updateMetricLabels(latestFrame);
   }
 
   function stopPlayback() {
@@ -204,8 +389,10 @@
   function inspectEvent(event) {
     if (busy) return;
     stopPlayback();
+    mapEffect = null;
     reviewedEvent = event;
     renderMap(latestFrame, event.at_minute);
+    clock.textContent = fmt(event.at_minute, 2);
     renderSelection();
     updateControls();
   }
@@ -221,6 +408,7 @@
   function resetTimeline() {
     traceLength = 0;
     currentEvent = reviewedEvent = null;
+    mapEffect = null;
     stock = Object.fromEntries(caseData.stations.map(station => [station.id, station.available]));
     events.replaceChildren();
     activeActions = [];
@@ -230,13 +418,22 @@
     latestFrame = frame;
     playbackMinute = frame.state.minute;
     const added = appendEvents(frame.state.trace);
-    const reroute = playing && pauseOnReroute.checked && added.find(event => event.type === "reroute");
-    currentEvent = reroute || added.at(-1) || currentEvent;
-    if (reroute || frame.next_minute === null) stopPlayback();
+    const reroute = added.find(event => event.type === "reroute");
+    const closure = added.find(event => event.type === "closure");
+    currentEvent = reroute || closure || added.at(-1) || currentEvent;
+    if (added.length && playing && !reducedMotion.matches &&
+        ["closure", "reroute"].includes(currentEvent.type)) {
+      mapEffect = { event: currentEvent, start: performance.now() };
+    }
+    if ((reroute && pauseOnReroute.checked) || frame.next_minute === null) stopPlayback();
     renderMap(frame, playbackMinute);
     if (added.length) {
       renderSelection();
-      currentEvent.button.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const row = currentEvent.button.parentElement;
+      if (row.offsetTop < events.scrollTop) events.scrollTop = row.offsetTop;
+      if (row.offsetTop + row.offsetHeight > events.scrollTop + events.clientHeight && events.clientHeight) {
+        events.scrollTop = row.offsetTop + row.offsetHeight - events.clientHeight;
+      }
     }
     updateControls();
     return added.length > 0;
@@ -335,11 +532,6 @@
       next.onclick = stepToEvent;
       returnToLive.onclick = leaveReview;
       applyTheme();
-      element("sel-theme").onchange = event => {
-        themeMode = event.target.value;
-        applyTheme();
-        updateMetricLabels(latestFrame);
-      };
       resetTimeline();
       renderSelection();
       applyFrame(initial);
