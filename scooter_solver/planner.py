@@ -1,7 +1,7 @@
-"""Greedy transfer assignment and explicit route construction."""
+"""First-improvement hill climbing for allocation, with explicit road routes."""
 
 from collections import Counter, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import combinations
 
@@ -194,6 +194,20 @@ def _exchanges(orders):
                 }
 
 
+def _destination_swaps(orders):
+    transfers = [(tid, index, move) for tid, moves in orders.items() for index, move in enumerate(moves)]
+    for (left, i, a), (right, j, b) in combinations(transfers, 2):
+        # Equal quantities preserve both station totals and the load of each van.
+        if a.quantity != b.quantity or a.source == b.source or a.destination == b.destination:
+            continue
+        change = {left: orders[left].copy()}
+        if right != left:
+            change[right] = orders[right].copy()
+        change[left][i] = replace(a, destination=b.destination)
+        change[right][j] = replace(b, destination=a.destination)
+        yield change
+
+
 def _changed_orders(case, router, schedule, changes):
     for change in changes:
         candidate = schedule.copy()
@@ -248,6 +262,7 @@ def _neighbors(case, router, schedule):
         for changes in (_reorders, _relocations, _exchanges)
     )
     streams.append(_shorter_legs(case, router, schedule, orders))
+    streams.append(_changed_orders(case, router, schedule, _destination_swaps(orders)))
     while streams:
         stream = streams.popleft()
         try:
@@ -258,6 +273,7 @@ def _neighbors(case, router, schedule):
 
 
 def solve(case: Case, improve_budget: int = DEFAULT_IMPROVE_BUDGET) -> dict:
+    """Seed a feasible schedule and hill-climb by mileage, then makespan."""
     if type(improve_budget) is not int or improve_budget < 0:
         raise ValueError("improve_budget must be a nonnegative integer")
     router = Router(case)

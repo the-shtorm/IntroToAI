@@ -6,7 +6,7 @@ size: 16:9
 
 # Rebalancing shared scooters
 
-**[Team name]**
+**Легендарная Пыль**
 
 Move scooters from surplus zones to deficit zones before the next traffic period.
 
@@ -20,20 +20,21 @@ Move scooters from surplus zones to deficit zones before the next traffic period
 
 | Participant | Status | Role | Actual contributions |
 | --- | --- | --- | --- |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
+| Ilia Kazantcev | Active | Architect | Created general architecture of solution |
+| Evgenii Savelev | Active | Architect | Helped with refining and improving general idea of solution |
+| Artemii Gorelov | Active | Backend | Implemented solution into code |
+| Egor Grishin | Active | Frontend | Refactored and improved visualization |
+| Roman Mamonov | Active | Backend | Fixed solution according to benchmarks |
 
 <!-- Add or remove rows to match the roster. Include every member and mark inactive members explicitly. -->
 
 ---
 
-# Planning and routing
+# Course algorithms in the solver
 
-1. **Greedy allocation** · Match surpluses and deficits in capacity-limited batches. Assign each batch to a van that can finish it early.
-2. **Dijkstra** · Find the earliest feasible road path for each leg using its traffic weights and known closures.
-3. **Local search** · Reorder, move, or swap transfers and try shorter legs. Retain feasible plans with lower total mileage.
+1. **Feasible seed** · Match surpluses to deficits in capacity-limited batches. Assign the initial transfers greedily.
+2. **Uniform-cost search** · Find the earliest feasible route for each leg using traffic weights and known closures. Rerun after a closure.
+3. **Hill climbing** · Exchange equal-sized deliveries between donors, reassign vans, reorder stops, and try shorter legs. Take the first feasible improvement.
 
 Replay checks stock, van load, road entry times, the deadline, and completion.
 
@@ -58,10 +59,10 @@ Official control `edge_closure_detour` · morning traffic · X–D closes at min
 
 | Group | Complete pairs | Van-km change | Median paired makespan change |
 | --- | ---: | ---: | ---: |
-| All | **1,000 / 1,000** | **−24.26%** | **−8.00 min** |
-| Easy | 331 / 331 | −19.04% | −2.70 min |
-| Medium | 330 / 330 | −21.13% | −8.13 min |
-| Hard | 330 / 330 | −25.75% | −20.80 min |
+| All | **1,000 / 1,000** | **−24.31%** | **−8.47 min** |
+| Easy | 331 / 331 | −19.36% | −2.79 min |
+| Medium | 330 / 330 | −21.29% | −8.90 min |
+| Hard | 330 / 330 | −25.74% | −21.06 min |
 | Controls | 9 / 9 | −5.26% | 0.00 min |
 
 Team explicit paths versus bundled greedy with evaluator routing. Both completed every case.
@@ -84,8 +85,8 @@ Both runs use evening traffic, the same two closures, and a 120-minute deadline.
 
 | Metric | Team | Greedy with evaluator routing | Team saving |
 | --- | ---: | ---: | ---: |
-| Total distance | **104.50 km** | 128.30 km | **23.80 km** |
-| Last van finish | **65.3 min** | 96.3 min | **31.0 min** |
+| Total distance | **97.20 km** | 128.30 km | **31.10 km** |
+| Last van finish | **73.7 min** | 96.3 min | **22.6 min** |
 | Remaining deficit | 0 | 0 | — |
 
 Both runs delivered 58 scooters and finished with empty vans.
@@ -101,7 +102,7 @@ Both runs delivered 58 scooters and finished with empty vans.
 
 **Cons**
 
-- Global optimality remains unproven. Local search has a fixed budget.
+- Hill climbing has a fixed budget and can stop at a local optimum.
 - Live replanning preserves the assigned stops. A disconnected destination can block a van.
 
 ---
@@ -116,9 +117,7 @@ Both runs delivered 58 scooters and finished with empty vans.
 
 # Source and credits
 
-**GitLab source** · [Insert verified GitLab repository URL]
+**GitHub source** · https://github.com/the-shtorm/IntroToAI/tree/main
 
-Course-supplied materials · Benchmark v2, official evaluator, and browser visualizer
-
-**Extra functionality used from other teams** · [List confirmed team and functionality, or enter None after checking]
+**Extra functionality used from other teams** · Team "SOS" - backbone of visualizer. Team "Всеmogущие" Bencharks with baseline
 

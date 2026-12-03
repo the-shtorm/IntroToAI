@@ -34,7 +34,7 @@ class Simulation:
         self.case_data["events"] = []
         self.case = parse_case(self.case_data)
         self.router = Router(self.case)
-        self.initial_plan = solve(self.case, improve_budget=0)
+        self.initial_plan = solve(self.case)
         self.reset()
 
     def reset(self):

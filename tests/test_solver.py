@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from scooter_solver.__main__ import main
+from scooter_solver.live import Simulation
 from scooter_solver.model import CaseError, parse_case
 from scooter_solver.planner import SearchFailed, StockShortage, solve
 from scooter_solver.routing import Router
@@ -143,6 +144,22 @@ class SolverTests(unittest.TestCase):
 
 
 class ImprovementTests(unittest.TestCase):
+    def test_hill_climbing_changes_which_donor_supplies_each_destination(self):
+        data = make_case(
+            [road("ax", "A", "X", 1, 8), road("by", "B", "Y", 1, 8),
+             road("ay", "A", "Y", 2, 2), road("bx", "B", "X", 2, 2)],
+            [station("a", "A", 3, 0), station("b", "B", 3, 0),
+             station("x", "X", 0, 3), station("y", "Y", 0, 3)],
+            [truck("van-a", "A"), truck("van-b", "B")],
+        )
+        case = parse_case(data)
+        self.assertEqual(validate_solution(case, solve(case, improve_budget=0)), Metrics(16, 1))
+        plan = solve(case)
+        pairs = [(r["stops"][0]["station_id"], r["stops"][1]["station_id"]) for r in plan["routes"]]
+        self.assertEqual(pairs, [("a", "y"), ("b", "x")])
+        self.assertEqual(validate_solution(case, plan), Metrics(4, 2))
+        self.assertEqual(Simulation(data).initial_plan, plan)
+
     def test_shorter_path_and_same_budget_are_deterministic(self):
         data = transfer_case()
         data["edges"].append(road("short", "A", "B", 3, .25))

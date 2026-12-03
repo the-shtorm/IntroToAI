@@ -1,8 +1,26 @@
 # Scooter rebalancing benchmark results
 
+## Latest run · Hill-climbing allocation
+
+Both methods completed **1,000 of 1,000 cases**. The team used two Introduction to AI course algorithms. **First-improvement hill climbing** optimized allocation starting from a greedy seed, and **uniform-cost search** found routes between stops. The comparison used the bundled greedy plan scored with evaluator routing. [Course requirement and implementation](../README.md#course-algorithm-compliance)
+
+| Group | Complete pairs | Team km | Greedy km | Van-km change | Median paired makespan change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All | 1,000 / 1,000 | 76,625.23 | 101,239.60 | −24.31% | −8.47 min |
+| Easy | 331 / 331 | 4,908.44 | 6,087.01 | −19.36% | −2.79 min |
+| Medium | 330 / 330 | 18,650.43 | 23,694.93 | −21.29% | −8.90 min |
+| Hard | 330 / 330 | 53,041.16 | 71,431.06 | −25.74% | −21.06 min |
+| Controls | 9 / 9 | 25.20 | 26.60 | −5.26% | 0.00 min |
+
+The team saved **24,614.37 km** overall. The two median makespans were **50.00 min** and **58.10 min**. With the same router for both stop plans, the team's distance was **24.12% lower**. [Latest report](benchmark-2026-12-03-hill-climbing/summary.md) · [Per-case CSV](benchmark-2026-12-03-hill-climbing/benchmark.csv) · [Shared-router results](benchmark-2026-12-03-hill-climbing/same-router-summary.json)
+
+Riverside finishes with **97.20 km, 73.7 min, and zero deficit**, compared with **128.30 km, 96.3 min, and zero deficit** for greedy. [Official replay comparison](riverside-hill-climbing/comparison.json)
+
+## Archived run · Before destination exchanges
+
 Full benchmark v2 run completed **2026-12-03 01:01 MSK** on `interface_v2` at `83bb010`.
 
-## Slide-ready results
+### Archived headline results
 
 **1,000/1,000 cases complete. 24.26% fewer van kilometers. Median paired makespan 8.00 minutes lower.**
 

@@ -226,3 +226,32 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Goal** — Audit the documentation, match the defense plan to official slides 15 and 17–25, and prepare local editable slide content and evidence. Leave team identity and actual contributions for the user to enter.
 - **Changes** — Updated `README.md` with setup, entry points, document links, and troubleshooting. Added `docs/architecture.md`. Created `docs/presentation/plan.md`, `slides.md`, `evidence.md`, and two portable Riverside screenshots. Linked the plan from `HACKATHON_IMPLEMENTATION_PLAN.md` and `hackathon-output/defense-notes.md`. The plan calls for a short live run of the official detour control and the Riverside demonstration. The Markdown draft leaves editable team, contribution, GitLab, and credit fields.
 - **Checks** — Checked the 10 slides and 8:30 timing against the official brief. Validated the recorded figures, two screenshot files, and 88 local links. All 41 project tests and 12 official evaluator tests passed. Fresh CLI recordings verified 4.90 km and 8 minutes for the official control and 104.50 km and 65.3 minutes for Riverside, both with zero deficit. The team details, verified GitLab URL, and final submission export are pending.
+
+## 2026-12-03 — Render the filled defense slides
+
+- **Status** — Complete.
+- **Goal** — Produce a local 16:9 presentation from the filled Markdown source, preserving the supplied roster, credits, and source link.
+- **Outputs** — Browser presentation and a matching slide PDF in `hackathon-output/presentation/`. The HTML embeds its image, styles, and controls and runs offline. The Markdown remains the editable source under `docs/presentation/`.
+- **Checks** — Verified 10 slides, the five roster rows, the original source URL as a clickable PDF link, the benchmark and demo figures, and Cyrillic text. Checked browser navigation, mobile scaling, and slide bounds, then reviewed the rendered PDF pages. The supplied deck uses GitHub. Official slide 17 lists GitLab for the Moodle submission.
+
+## 2026-12-03 — Redesign the defense slides
+
+- **Status** — Complete.
+- **Goal** — Improve the deck’s visual hierarchy and remove the course-supplied materials line from the credits in the Markdown source and both local exports.
+- **Changes** — Updated `docs/presentation/slides.md` and rebuilt the offline HTML and PDF in `hackathon-output/presentation/`. The cover map uses the Riverside scenario's roads and highlights the recorded Market–Terminal detour. The benchmark slide emphasizes the overall results, and the live scorecard compares team and greedy values with proportional bars. Retained the supplied GitHub link and both named team credits.
+- **Checks** — Playwright verified navigation, desktop and print layout bounds, phone scaling, and the absence of the removed line. Rendered all 10 PDF pages with `pdftoppm -r 28 -png` for visual review. Verified the 16:9 page sizes, roster and benchmark figures, named credits, and clickable source link with `pypdf`. The final exports matched the reviewed files by SHA-256.
+
+## 2026-12-03 — Put hill climbing in charge of final allocation
+
+- **Status** — Complete.
+- **Goal** — Use course algorithms for allocation and routing in both the benchmark and the live demo.
+- **Changes** — `planner.py` adds equal-quantity destination swaps to first-improvement hill climbing. Matching batch sizes preserve stock and load. `live.py` uses the full default search budget before dispatch. Greedy builds the starting plan. The router continues to use uniform-cost search for paths and detours. Updated the defense slides, archived and latest benchmark figures, demo screenshots, project documentation, local HTML deck, and PDF.
+- **Checks** — The new regression exercised a donor–destination change from 16 km to 4 km and verified the demo uses the same optimized allocation. All 42 project tests and 12 official evaluator tests passed. `py -m scooter_solver.benchmark_suite --jobs 6 --compare-team-routing --output hackathon-output/benchmark-2026-12-03-hill-climbing` completed all 1,000 cases at 24.31% lower mileage and −8.47 minutes median paired makespan. Final donor–destination pairings differ from the prior solver in 304 cases.
+- **Live replay** — `py -m scooter_solver.live_demo --record --output hackathon-output/riverside-hill-climbing` confirmed a 10-scooter transfer moved from `v0` to `v2`, two successful detours, and zero deficit. The team drove 97.20 km in 73.7 minutes versus 128.30 km in 96.3 minutes for greedy. Chromium verified the two reroute pauses and final comparison. Reviewed the refreshed deck and verified 10 PDF pages and the source link.
+
+## 2026-12-03 — Document course algorithm compliance
+
+- **Status** — Complete.
+- **Goal** — Make it easy for a checker to match the course requirement to the algorithms running in the solver, benchmark, and live demo.
+- **Changes** — Added the main compliance map to `README.md`. Linked the allocation and routing implementations, the official brief, the allocation regression, and Riverside evidence. Aligned the implementation plan, architecture, benchmark report, defense notes, presentation evidence, and slide plan. Updated slide 3 in the Markdown, HTML, and PDF.
+- **Checks** — Verified 140 repository-local links and the course algorithm headings across eight Markdown files. The focused hill-climbing regression passed. Playwright checked slide 3 navigation and layout. PDF extraction confirmed 10 pages, the two algorithm labels, current benchmark and demo figures, and the clickable source link.

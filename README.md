@@ -4,10 +4,22 @@ A team prototype for the Introduction to AI hackathon in Lecture 14. It uses van
 
 | To do | Start here |
 | --- | --- |
+| Check the course algorithm requirement | [Course algorithm compliance](#course-algorithm-compliance) |
 | Run the presentation demo | [Local setup](#local-setup) and [live road closure](#live-road-closure) |
 | Reproduce the results | [Full benchmark v2](#full-benchmark-v2) and the [benchmark report](hackathon-output/benchmark-summary.md) |
 | Understand or extend the code | [Solver and simulation architecture](docs/architecture.md) |
 | Prepare the defense | [Defense plan](docs/presentation/plan.md), [editable slide draft](docs/presentation/slides.md), and [presentation evidence](docs/presentation/evidence.md) |
+
+## Course algorithm compliance
+
+The two core steps use algorithms from the Introduction to AI course. Slide 20 of the official brief expects course algorithms and allows other algorithms in a limited role. [Official hackathon brief](data/HackatonSlides.pdf)
+
+| Core decision | Course algorithm | Where to check |
+| --- | --- | --- |
+| Which stations supply each destination, which van handles each transfer, and in what order | **First-improvement hill climbing.** It tests allocation and ordering changes and accepts the first feasible improvement in total mileage. Makespan breaks ties. | `solve()` and `_destination_swaps()` in [planner.py](scooter_solver/planner.py) |
+| Which directed roads a van takes, including after a closure | **Uniform-cost search.** The Dijkstra-style router expands the lowest accumulated travel time first and checks whether each road is open at entry. | `Router._search()` in [routing.py](scooter_solver/routing.py) and `Simulation._dispatch()` in [live.py](scooter_solver/live.py) |
+
+A greedy heuristic builds the initial feasible schedule for hill climbing. The default benchmark and live demo both run hill climbing with a budget of 160 improvement attempts. In Riverside, hill climbing moves the 10-scooter Harbor → Arena transfer from `v0` to `v2` before dispatch. During the run, uniform-cost search finds the detours at West and Harbor. [Architecture](docs/architecture.md#course-algorithm-implementation) · [Benchmark and live evidence](docs/presentation/evidence.md#course-algorithm-evidence)
 
 ## Problem
 
@@ -25,9 +37,10 @@ For benchmark runs, the solver knows the published closure schedule in advance. 
 
 ## Approach
 
-1. **Find a feasible plan.** Calculate surplus and deficit at each station, split transfers into batches of up to 10 scooters, assign them greedily to vans, and find paths with Dijkstra's algorithm (uniform-cost search) using departure times and road closures.
-2. **Reduce distance.** Use bounded deterministic local search to move or swap transfers across vans, reorder stops, and try shorter legs. Retain feasible plans and return the best one found within the search budget.
-3. **Simulate the test day.** Run the team solver in a local Python process and follow the vans and road closures on the supplied browser visualizer.
+1. **Seed a feasible plan.** Calculate surplus and deficit at each station, split transfers into capacity-limited batches, and greedily build a starting schedule.
+2. **Optimize allocation with first-improvement hill climbing.** Try changing which donor supplies each destination, which van handles each transfer, and the order of its stops. Accept the first feasible improvement in mileage, using makespan to break ties.
+3. **Route legs with uniform-cost search.** The Dijkstra-style router finds earliest feasible arrivals using departure times, traffic weights, and known closures. The optimizer also tests shorter road legs.
+4. **Simulate the test day.** Start from the hill-climbed plan on the open network and run uniform-cost search again when a new closure blocks a van's path.
 
 ## Local setup
 
@@ -65,7 +78,7 @@ The solution JSON contains only `routes`. Each route contains `truck_id` and ord
 
 To find the first plan, the greedy pass considers reachable pickup and delivery pairs and eligible vans. It ranks assignments by earliest transfer completion, then lowest added distance. If it gets stuck, it tries three additional selection orders. Dijkstra's algorithm finds paths by travel time on the directed graph. A road closure applies at edge entry, including equality within a tolerance of `1e-9` minutes. A van already on the edge finishes crossing it. `Router.find_path(start_node, goal_node, depart_minute, closure_state)` takes the current time and a mapping from each known closed edge ID to its closure minute.
 
-With `--improve-budget 0`, the solver returns the first complete plan. By default, it tries up to 160 changes. It reorders paired pickups and deliveries, moves and swaps them between vans, and tries shorter roads. It recalculates changed legs and replays all stops chronologically. It compares complete plans by total distance and uses makespan to break ties. Local search and the search for shorter legs under closures are heuristic.
+With `--improve-budget 0`, the solver returns the first complete seed plan for comparison. By default, hill climbing tries up to 160 changes. It can exchange the destinations of equal-sized transfers, which preserves donor and receiver totals. It can also reorder transfers, move or swap them between vans, and try shorter roads. It recalculates changed legs, replays all stops chronologically, and resumes the search from the first feasible improvement. It compares complete plans by total distance and uses makespan to break ties. Hill climbing and the search for shorter legs under closures are heuristic.
 
 The solver reads each empty van's capacity and starting node from the case. In balanced cases, final inventories match the targets exactly. In synthetic cases with an overall surplus, extra scooters can remain at stations. The official evaluator uses the published format with balanced inventory and its own corpus limits. The CLI uses distinct exit codes for invalid input (2), overall scooter shortage (3), and heuristic failure (4).
 
@@ -84,7 +97,7 @@ python3 -m scooter_solver.benchmark_suite --jobs 6 --compare-team-routing
 
 The runner checks input hashes against the manifest, verifies solutions with the official evaluator, and writes every run to `benchmark.csv`. The `cases/<id>/team/` and `cases/<id>/greedy/` folders contain explicit solutions, evaluations, and `route_sheets.md` files. `summary.md` breaks down results by difficulty. Repeat `--case ID` to select several manifest cases. `--compare-team-routing` adds a comparison that uses the team router for both stop plans. For an alternate benchmark bundle, pass its directory as the first argument.
 
-Both methods completed **1,000 of 1,000 cases**. The team solver drove **76,681.59 km** compared with **101,239.60 km** for bundled greedy with evaluator routing, a **24.26%** reduction. Median makespan was 50.22 versus 58.10 minutes, and the median paired change was −8.00 minutes. With the same router for both stop plans, the team plan reduced distance by 24.03%. The two benchmark metrics describe performance on the published corpus. [Full benchmark report](hackathon-output/benchmark-summary.md)
+Both methods completed **1,000 of 1,000 cases**. The team solver drove **76,625.23 km** compared with **101,239.60 km** for bundled greedy with evaluator routing, a **24.31%** reduction. Median makespan was 50.00 versus 58.10 minutes, and the median paired change was −8.47 minutes. With the same router for both stop plans, the team plan reduced distance by 24.12%. [Full benchmark report](hackathon-output/benchmark-summary.md)
 
 ### Live road closure
 
@@ -97,8 +110,8 @@ Open the address printed in the terminal, usually [the local visualizer on port 
 The default case, [Riverside District](examples/riverside_district.json), has 16 junctions, 48 directed roads, 12 stations, and 4 vans. It starts with 190 scooters and moves 58 of them. The map shows **Evening traffic** throughout the run, including in fullscreen.
 
 1. Press **Play test day**. At minute 2.5, the West–East crossing closes while `v0` is driving from Depot to West. The first pause at minute 4 shows `West → Park → North → East → Central` as the replacement for `West → East → Central`.
-2. Press **Resume** to see `v0` reroute its return leg at minute 28.7. Market–Quay closes at minute 32.8 while `v2` is approaching Market. The third pause at minute 34.4 shows `Market → South → Arena → Terminal`. Press **Resume** after each pause to finish.
-3. The final scorecard shows **104.50 km and 65.3 minutes** for the team versus **128.30 km and 96.3 minutes** for greedy. Both runs meet the 120-minute deadline and finish with zero deficit.
+2. Press **Resume**. Market–Quay closes at minute 32.8. The second pause at minute 50.4 shows `v2` taking `Harbor → Market → South → Arena → Terminal`. Press **Resume** to finish.
+3. The final scorecard shows **97.20 km and 73.7 minutes** for the team versus **128.30 km and 96.3 minutes** for greedy. Both runs meet the 120-minute deadline and finish with zero deficit.
 
 Use **Pause** to stop between events. **Pause on reroute** is enabled at startup. **Map only** expands the map while keeping playback controls and results visible. Expand **Allocation, legend and route sheets** under the timeline for the per-van details.
 
@@ -106,7 +119,7 @@ On the map, **Fit** recenters the whole road network after panning or zooming. P
 
 While paused or after completion, use **Previous event** to enter the recorded history. **Previous event** and **Next event** move through confirmed events in order. **Return to live** restores the current simulation position. Press **Resume** to continue a paused run.
 
-Both initial plans use the open road network. The simulator announces closures to the running team router. A van already traveling on a road finishes that leg, and the router replans from its next junction. The official evaluator checks the team's actual traversals. It also scores the organizer's greedy stop plan with evaluator routing under the same traffic, deadline, and scheduled closures.
+Both initial plans use the open road network. The team plan uses the same hill-climbing budget as the default static solver. The simulator announces closures to the running team router. A van already traveling on a road finishes that leg, and the router replans from its next junction. The official evaluator checks the team's actual traversals. It also scores the organizer's greedy stop plan with evaluator routing under the same traffic, deadline, and scheduled closures.
 
 #### Launch options
 
