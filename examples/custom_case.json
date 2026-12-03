@@ -1,0 +1,37 @@
+{
+  "id": "custom_junction_detour",
+  "version": 2,
+  "distance_model": "weighted_graph",
+  "day_type": "weekday",
+  "period": "morning",
+  "deadline_minutes": 20,
+  "nodes": [
+    {"id": "A", "x_km": 0, "y_km": 0},
+    {"id": "J", "x_km": 1, "y_km": 0},
+    {"id": "K", "x_km": 2, "y_km": 1},
+    {"id": "B", "x_km": 3, "y_km": 0}
+  ],
+  "edges": [
+    {"id": "A_J", "from": "A", "to": "J", "distance_km": 1,
+     "travel_minutes": {"morning": 2, "daytime": 2, "evening": 2, "night": 2}},
+    {"id": "J_B", "from": "J", "to": "B", "distance_km": 2,
+     "travel_minutes": {"morning": 2, "daytime": 2, "evening": 2, "night": 2}},
+    {"id": "B_J", "from": "B", "to": "J", "distance_km": 2,
+     "travel_minutes": {"morning": 2, "daytime": 2, "evening": 2, "night": 2}},
+    {"id": "J_K", "from": "J", "to": "K", "distance_km": 1.4,
+     "travel_minutes": {"morning": 3, "daytime": 3, "evening": 3, "night": 3}},
+    {"id": "K_B", "from": "K", "to": "B", "distance_km": 1.4,
+     "travel_minutes": {"morning": 3, "daytime": 3, "evening": 3, "night": 3}}
+  ],
+  "stations": [
+    {"id": "a", "node_id": "A", "available": 80, "target": 75},
+    {"id": "b", "node_id": "B", "available": 70, "target": 75}
+  ],
+  "trucks": [
+    {"id": "v0", "start_node_id": "A", "capacity": 10, "initial_load": 0},
+    {"id": "v1", "start_node_id": "B", "capacity": 10, "initial_load": 0}
+  ],
+  "events": [
+    {"at_minute": 1, "edge_ids": ["J_B", "B_J"]}
+  ]
+}

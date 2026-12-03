@@ -1,0 +1,41 @@
+# IntroToAI defense rehearsal
+
+The [timed defense plan](../docs/presentation/plan.md) is the slide-by-slide checklist. Edit the [slide draft](../docs/presentation/slides.md) and use the [evidence file](../docs/presentation/evidence.md) for sources and backup visuals.
+
+## Requirements and deadlines
+
+- By **December 2 at 19:00**, share one PDF with the team assignments in Telegram. Confirm who will send it.
+- By **December 3 at 08:50**, one team member uploads `TeamName.PDF` to Moodle. Include a GitLab link in the presentation. Keep the repository private until the deadline, then make it public.
+- By **December 3 at 10:30**, check the queue and room. Both queues start at 11:00. Allow up to 10 minutes for the defense and 5 minutes for questions. All team members must attend in person. Exceptions require DoE approval.
+- Include each member's actual contribution and identify inactive members. Cover the algorithms and benchmark results, with separate **Pros & Cons** and **Future Work** slides. Credit any extra functionality borrowed from other teams.
+- For the benchmark, show van assignments, route sheets with road segments and travel times, makespan, and total distance. During the required live prototype demo, introduce a new closure after a van has departed and show the resulting reroute.
+
+All dates are in 2026. See slides 15 and 17–25 by printed slide number. [Official brief](../data/HackatonSlides.pdf)
+
+## Live demo · Riverside District
+
+Run this command from the repository root, then open the local visualizer. [Local visualizer](http://127.0.0.1:8765)
+
+```text
+python -m scooter_solver.live_demo --output hackathon-output/riverside-evening
+```
+
+1. Press **Play test day**. Point out the **Evening traffic** label, 190 scooters, 12 stations, four vans, and the 58-scooter starting deficit.
+2. At minute 2.5, while `v0` is on Depot → West, the West–East crossing closes in both directions. Playback pauses at minute 4 to show the detour from West through Park, North, and East to Central.
+3. Resume through the return reroute at minute 28.7. Market–Quay closes at minute 32.8 while `v2` is still driving toward Market. At the third pause, show the new route `Market → South → Arena → Terminal` and resume.
+4. The team delivers all **58 scooters** over **104.50 km** in **65.3 minutes**. The greedy baseline delivers all 58 over **128.30 km** in **96.3 minutes**, with the same traffic, closures, and deadline. The team saved **23.80 km** and **31.0 minutes** on this scenario. [Final scorecard](riverside-evening/final-scorecard.png) · [Screenshot at the reroute](riverside-evening/reroute.png) · [Live trace](riverside-evening/live_trace.json) · [Official comparison](riverside-evening/comparison.json)
+
+For backup playback, open the supplied visualizer file directly and load the saved inputs into its upload fields. Add `--record` to the command to generate them from the terminal. [README demo instructions](../README.md#live-road-closure) · [Case](riverside-evening/case.json) · [Solution](riverside-evening/solution.json) · [Reroute log](riverside-evening/reroutes.json)
+
+## Results to present
+
+- Both methods completed 1,000 of 1,000 cases. The team solver drove 76,681.59 km compared with 101,239.60 km for bundled greedy with evaluator routing, a 24.26% reduction. Median makespan was 50.22 versus 58.10 minutes, and the median paired change was −8.00 minutes. [Report and difficulty breakdown](benchmark-summary.md)
+- With the same router for both stop plans, the team plan reduced distance by 24.03%. [Same-router comparison](benchmark-2026-12-03-83bb010/same-router-summary.json)
+- Use the `edge_closure_detour` route sheet to show van assignments and the roads they take. [Routes for both vans](benchmark-2026-12-03-83bb010/cases/edge_closure_detour/team/route_sheets.md)
+
+## Questions from the jury
+
+- **Why can the shortest path take longer?** Each directed road has a time weight for the current period and a length in kilometers. Closures change which roads are available.
+- **Where is capacity checked?** The solver replays stops chronologically and unloads before loading at each stop. It checks station inventory, onboard cargo, capacity, and that every van finishes empty.
+- **What makes the rerouting live?** A closure reaches the solver after a van is already moving. The simulation preserves roads already traveled and stops already completed. At the junction, it calls the team router for the remaining path.
+- **What does comparison with greedy show?** It measures differences in kilometers and minutes on the same completed cases with the same evaluator and deadlines. Establishing optimality would require a proof or an exact reference solution.
