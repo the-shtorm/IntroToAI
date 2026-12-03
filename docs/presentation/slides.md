@@ -6,7 +6,7 @@ size: 16:9
 
 # Rebalancing shared scooters
 
-**[Team name]**
+**Легендарная Пыль**
 
 Move scooters from surplus zones to deficit zones before the next traffic period.
 
@@ -20,10 +20,11 @@ Move scooters from surplus zones to deficit zones before the next traffic period
 
 | Participant | Status | Role | Actual contributions |
 | --- | --- | --- | --- |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
-| [Name] | [Active or inactive] | [Role] | [Verified work or inactive] |
+| Ilia Kazantcev | Active | Architect | Created general architecture of solution |
+| Evgenii Savelev | Active | Architect | Helped with refining and improving general idea of solution |
+| Artemii Gorelov | Active | Backend | Implemented solution into code |
+| Egor Grishin | Active | Frontend | Refactored and improved visualization |
+| Roman Mamonov | Active | Backend | Fixed solution according to benchmarks |
 
 <!-- Add or remove rows to match the roster. Include every member and mark inactive members explicitly. -->
 
@@ -116,9 +117,9 @@ Both runs delivered 58 scooters and finished with empty vans.
 
 # Source and credits
 
-**GitLab source** · [Insert verified GitLab repository URL]
+**GitHub source** · https://github.com/the-shtorm/IntroToAI/tree/main
 
 Course-supplied materials · Benchmark v2, official evaluator, and browser visualizer
 
-**Extra functionality used from other teams** · [List confirmed team and functionality, or enter None after checking]
+**Extra functionality used from other teams** · Team "SOS" - backbone of visualizer. Team "Всеmogущие" Bencharks with baseline
 

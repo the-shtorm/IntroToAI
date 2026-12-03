@@ -226,3 +226,10 @@ The tests had zero skips and zero unexpected errors. This task covered a sample 
 - **Goal** — Audit the documentation, match the defense plan to official slides 15 and 17–25, and prepare local editable slide content and evidence. Leave team identity and actual contributions for the user to enter.
 - **Changes** — Updated `README.md` with setup, entry points, document links, and troubleshooting. Added `docs/architecture.md`. Created `docs/presentation/plan.md`, `slides.md`, `evidence.md`, and two portable Riverside screenshots. Linked the plan from `HACKATHON_IMPLEMENTATION_PLAN.md` and `hackathon-output/defense-notes.md`. The plan calls for a short live run of the official detour control and the Riverside demonstration. The Markdown draft leaves editable team, contribution, GitLab, and credit fields.
 - **Checks** — Checked the 10 slides and 8:30 timing against the official brief. Validated the recorded figures, two screenshot files, and 88 local links. All 41 project tests and 12 official evaluator tests passed. Fresh CLI recordings verified 4.90 km and 8 minutes for the official control and 104.50 km and 65.3 minutes for Riverside, both with zero deficit. The team details, verified GitLab URL, and final submission export are pending.
+
+## 2026-12-03 — Render the filled defense slides
+
+- **Status** — Complete.
+- **Goal** — Produce a local 16:9 presentation from the filled Markdown source, preserving the supplied roster, credits, and source link.
+- **Outputs** — Browser presentation and a matching slide PDF in `hackathon-output/presentation/`. The HTML embeds its image, styles, and controls and runs offline. The Markdown remains the editable source under `docs/presentation/`.
+- **Checks** — Verified 10 slides, the five roster rows, the original source URL as a clickable PDF link, the benchmark and demo figures, and Cyrillic text. Checked browser navigation, mobile scaling, and slide bounds, then reviewed the rendered PDF pages. The supplied deck uses GitHub. Official slide 17 lists GitLab for the Moodle submission.
