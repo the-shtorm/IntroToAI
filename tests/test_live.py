@@ -246,7 +246,8 @@ class DemoCliTests(unittest.TestCase):
             self.assertEqual(len(case["trucks"]), 4)
             self.assertEqual(len(comparison["scheduled_closures"]), 2)
             reroutes = json.loads((output / "reroutes.json").read_text(encoding="utf-8"))["reroutes"]
-            self.assertEqual(len(reroutes), 3)
+            self.assertEqual({edge for event in reroutes for edge in event["closed_edge_ids"]},
+                             {"West_East", "Market_Quay"})
             self.assertTrue(all(event["new_edge_ids"] for event in reroutes))
 
     def test_record_rejects_an_output_that_would_overwrite_a_custom_input(self):

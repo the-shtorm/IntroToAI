@@ -10,9 +10,9 @@ The draft is plain Markdown, with one section per slide and Marp front matter fo
 | --- | ---: | ---: | --- |
 | 1. Problem and goal | 0:35 | 0:35 | Set up the scooter imbalance, van constraints, and two evaluation metrics. |
 | 2. Team responsibilities | 0:45 | 1:20 | Name each member and their actual contribution. Identify any inactive members. |
-| 3. Planning and routing | 1:15 | 2:35 | Explain greedy assignment, Dijkstra as uniform-cost search by time, and bounded local search by distance. |
+| 3. Course algorithms in the solver | 1:15 | 2:35 | Explain first-improvement hill climbing for allocation, uniform-cost search for routing, and the greedy starting plan. |
 | 4. Allocation and route sheets | 0:45 | 3:20 | Show the two-van route sheet and run the official detour control in the benchmark tab. |
-| 5. Benchmark results | 1:05 | 4:25 | Emphasize 1,000 complete pairs, 24.26% lower total distance, and the paired makespan result. Name the baseline. |
+| 5. Benchmark results | 1:05 | 4:25 | Emphasize 1,000 complete pairs, 24.31% lower total distance, and the paired makespan result. Name the baseline. |
 | 6. Live prototype | 2:20 | 6:45 | Play Riverside District. Pause at a reroute, explain the replacement, and finish the run. |
 | 7. Live scorecard | 0:30 | 7:15 | Compare the two verified runs under identical conditions. |
 | 8. Pros & cons | 0:30 | 7:45 | Name concrete strengths and the heuristic and live-planning limitations. |
@@ -25,7 +25,7 @@ The rehearsed sequence takes **8:30**, leaving **1:30** within the 10-minute cap
 
 | Official requirement | Where to show it |
 | --- | --- |
-| Explain the algorithms and methodology. The core should use course algorithms. | Slide 3 |
+| Explain the course algorithms used in the core solver. | Slide 3 covers first-improvement hill climbing for allocation and uniform-cost search for routing. Slides 4 and 6 show routing in the benchmark control and live demo. [Code and evidence](../../README.md#course-algorithm-compliance) |
 | List each member's responsibilities and identify inactive members. | Slide 2 |
 | Include benchmark results and show allocation, per-van paths, travel times, makespan, and total distance. | Slides 4 and 5 |
 | Demonstrate the prototype using the benchmark and show replanning during motion. | Official control on slide 4 and live Riverside run on slides 6 and 7 |
@@ -40,15 +40,15 @@ Before the defense, run these commands from the repository root in separate term
 
 ```powershell
 py -m scooter_solver.live_demo data/benchmarks_v2/cases/edge_closure_detour.json --port 0 --output live-output/defense-control
-py -m scooter_solver.live_demo --port 0 --output hackathon-output/riverside-evening
+py -m scooter_solver.live_demo --port 0 --output hackathon-output/riverside-hill-climbing
 ```
 
 On slide 4, play the official detour control at 1× and press **Resume** at the reroute pause. Show the final evaluator metrics of **4.90 km**, **8 minutes**, and **zero deficit**. Return to the slides, then use the Riverside tab on slide 6.
 
 1. Open the printed address. Show **Evening traffic**, then press **Play test day**. Explain that four vans are moving 58 of 190 scooters to meet station targets.
 2. At the first pause, point out that West–East closed at minute **2.5**, while `v0` was still approaching West. At minute **4**, the team router chose `West → Park → North → East → Central`.
-3. Press **Resume** after each pause. At **28.7**, `v0` reroutes its return leg away from the same crossing. Market–Quay closes at **32.8**. At **34.4**, `v2` takes `Market → South → Arena → Terminal`. If time is tight, uncheck **Pause on reroute** after showing the first replacement and let the run finish.
-4. Show the final scorecard and switch to slide 7. Both plans satisfy the same deadline. The team drives **23.80 km less** and finishes **31.0 minutes earlier** on this scenario.
+3. Press **Resume**. Market–Quay closes at **32.8**. At the second pause at **50.4**, `v2` takes `Harbor → Market → South → Arena → Terminal`. If time is tight, uncheck **Pause on reroute** after showing the first replacement and let the run finish.
+4. Show the final scorecard and switch to slide 7. Both plans satisfy the same deadline. The team drives **31.10 km less** and finishes **22.6 minutes earlier** on this scenario.
 
 Use **Previous event** to revisit the closure and **Return to live** before resuming. Use **F** to enter or exit fullscreen. Prepare the [reroute screenshot](assets/riverside-reroute.png) and [scorecard screenshot](assets/riverside-scorecard.png) as recorded backup evidence. For recorded playback, open the supplied visualizer and load the saved case, solution, and reroute log. [Replay instructions and files](evidence.md#live-scenario)
 
@@ -73,7 +73,8 @@ Use **Previous event** to revisit the closure and **Return to live** before resu
 
 - **Why can the fastest road path be longer?** Travel times and distances are independent edge weights. Dijkstra first finds the earliest feasible arrival. The distance-improvement step evaluates shorter candidates against the deadline.
 - **How do you enforce van capacity and shared station stock?** Transfer batches fit the assigned van. Replay processes stops from all vans in timestamp order, unloads before loading, and checks stock and load at every stop.
-- **What does 24.26% measure?** The reduction in total kilometers over the same 1,000 completed cases relative to the supplied greedy baseline. Global optimality remains unproven.
+- **What does 24.31% measure?** The reduction in total kilometers over the same 1,000 completed cases relative to the supplied greedy baseline. Global optimality remains unproven.
+- **Where does hill climbing affect the live demo?** Before dispatch, it reassigns the 10-scooter Harbor → Arena transfer from `v0` to `v2`. After a closure, uniform-cost search finds new roads to the existing stop.
 - **What makes the rerouting live?** Python receives the closure at the event minute. It preserves the van's load and the current traversal, then calls the router from the next junction.
 - **Why are there two sets of scores?** The suite uses each published case's scheduled closures for static planning. Riverside shows one open-network plan adapting to timed announcements during motion.
 - **What happens when the pending stop cannot be reached?** The live simulation reports a blocked run. Reallocation across vans is a proposed extension.

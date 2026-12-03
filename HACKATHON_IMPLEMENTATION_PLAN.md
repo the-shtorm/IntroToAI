@@ -31,11 +31,15 @@ Source pointers in `vizualizator.html`: `buildEvents` and `rebuild` at lines 561
 
 ## 3. Solver and benchmark implementation
 
+### Course algorithm requirement
+
+First-improvement hill climbing optimizes allocation and stop order. Uniform-cost search finds feasible roads for the planned stops and the live detours. The greedy assignment pass supplies the hill climber’s starting schedule. The benchmark and live demo both run the two course algorithms by default. [Official brief, slide 20](data/HackatonSlides.pdf) · [Implementation and regression](docs/architecture.md#course-algorithm-implementation)
+
 | Stage | Implementation | Acceptance |
 |---|---|---|
 | **Case and solution contracts** | Parse station, road, and van IDs separately. Build directed adjacency lists and index road closure times. Export exactly `{"routes": [...]}` with `truck_id` and ordered `stops`. A stop has `station_id`, integer pickup or drop-off counts, and explicit `edge_ids` for the preceding leg. Use `[]` for a same-node stop. | All nine control results reproduce via the official evaluator. A team check rejects missing or malformed explicit paths. |
 | **First feasible plan** | Compute each station’s surplus or deficit. Pair pickups and deliveries in jobs of up to 10 scooters. Assign jobs greedily using estimated completion time and travel distance. Use earliest-arrival Dijkstra, equivalent to uniform-cost search on these road costs, for the paths. Include the travel from each van’s actual start or most recent stop. | The team planner produces complete explicit solutions on the control cases and sampled easy, medium and hard cases, then on the manifest. |
-| **Distance improvement** | Keep the feasible plan as the incumbent. Try moving pickup–delivery pairs between vans, changing job order, swapping full routes, and replacing legs with shorter paths. Recompute timed paths from the first changed stop and validate each accepted candidate. Bound search per case and use deterministic ties. | Compare paired complete cases in both km and minutes. Use makespan as an internal tie-breaker, and describe the result as the best plan found by the heuristic. |
+| **Hill-climbing allocation** | Keep the feasible plan as the incumbent. Try exchanging destinations between equal-sized transfers, moving transfers across vans, changing stop order, and replacing legs with shorter paths. Recompute and replay changed schedules. Continue from the first feasible improvement within the fixed search budget. | Compare paired complete cases in both km and minutes. Use makespan as a tiebreaker. |
 | **Suite runner and exports** | Iterate `manifest.json`, check the solution schema and call the official evaluator for each team output. Save all rows, including incomplete cases and errors. Export per-van sheets from the evaluated visits and traversals. | A teammate can reproduce the report with one documented command and inspect a case without rerunning the whole suite. |
 
 ### Routing and feasibility rules
@@ -81,8 +85,8 @@ python3 data/benchmarks_v2/benchmark.py evaluate data/benchmarks_v2/cases/edge_c
 ### Demo and regression checks
 
 1. Launch the default [Riverside District case](examples/riverside_district.json), point out **Evening traffic**, and press **Play test day**. At minute 2.5, the West–East crossing closes while `v0` is still on Depot → West.
-2. Playback pauses on the reroutes at West (minute 4), Central (28.7), and Market (34.4). The Market reroute follows the Market–Quay closure at minute 32.8. The event panel shows each original and replacement path.
-3. All 58 scooters reach their targets. The evaluator confirms **104.50 km, 65.3 minutes, and zero deficit**. Greedy covers **128.30 km in 96.3 minutes**, with zero deficit under the same conditions. The official `edge_closure_detour` benchmark control remains available as an explicit case and verifies at 4.9 km and 8 minutes.
+2. Playback pauses on the reroutes at West (minute 4) and Harbor (50.4). The Harbor reroute avoids Market–Quay, which closes at minute 32.8. The event panel shows both original and replacement paths.
+3. All 58 scooters reach their targets. The evaluator confirms **97.20 km, 73.7 minutes, and zero deficit**. Greedy covers **128.30 km in 96.3 minutes**, with zero deficit under the same conditions. The official `edge_closure_detour` benchmark control remains available as an explicit case and verifies at 4.9 km and 8 minutes.
 4. Test a closure exactly at a departure, a closure on the edge a van has already entered, an alternate event time and a case with no remaining path. Confirm completed pickups are never repeated, van load is conserved, and rejected paths are labeled.
 5. Keep a verified offline replay and a saved live trace for the defense backup. Label each as recorded evidence when presenting it.
 
